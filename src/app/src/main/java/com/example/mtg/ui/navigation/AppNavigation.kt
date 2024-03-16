@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.mtg.data.SampleData
 import com.example.mtg.ui.collection.CollectionScreen
+import com.example.mtg.ui.search.SearchScreen
 
 /*
  * Navigation:
@@ -70,7 +71,7 @@ fun AppNavigation() {
     ) { padding ->
         NavHost(navController, startDestination = "collection", modifier = Modifier.padding(padding)) {
             composable("collection") { CollectionScreen(SampleData.copies) }
-            composable("search") { Placeholder("Search") }
+            composable("search") { SearchScreen() }
             composable("decks") { Placeholder("Decks") }
             composable("more") { Placeholder("More") }
         }

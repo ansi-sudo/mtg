@@ -13,10 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.mtg.data.model.Card
 import com.example.mtg.ui.theme.ManaColors
 
@@ -27,8 +30,8 @@ const val CARD_ASPECT_RATIO = 63f / 88f
 val CardShape = RoundedCornerShape(percent = 5)
 
 /**
- * A card picture. No real images yet, so it draws a colored placeholder frame
- * with the card name (black border like a real card).
+ * A card picture from Scryfall. The placeholder (colored frame + name) shows while the
+ * image loads and stays for cards without an image (and in previews).
  */
 @Composable
 fun CardImage(card: Card, modifier: Modifier = Modifier) {
@@ -38,6 +41,14 @@ fun CardImage(card: Card, modifier: Modifier = Modifier) {
             .clip(CardShape)
     ) {
         CardPlaceholder(card, Modifier.fillMaxSize())
+        if (!LocalInspectionMode.current) {
+            AsyncImage(
+                model = card.imageNormal,
+                contentDescription = card.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
