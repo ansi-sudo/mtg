@@ -44,7 +44,8 @@ class ScryfallClient {
         try {
             when (val code = connection.responseCode) {
                 200 -> JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                404 -> null
+                // 400 = query syntax Scryfall doesn't understand (happens while typing "t:" etc)
+                404, 400 -> null
                 else -> throw IOException("Scryfall returned HTTP $code")
             }
         } finally {
