@@ -1,5 +1,6 @@
 package com.example.mtg.ui.collection
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,12 +16,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.SampleData
+import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.OwnedCopy
 import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.theme.MTGTheme
 
 @Composable
-fun CollectionScreen(copies: List<OwnedCopy>, modifier: Modifier = Modifier) {
+fun CollectionScreen(copies: List<OwnedCopy>, onCardClick: (Card) -> Unit, modifier: Modifier = Modifier) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 104.dp),
         modifier = modifier,
@@ -29,7 +31,7 @@ fun CollectionScreen(copies: List<OwnedCopy>, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         items(copies) { copy ->
-            Column {
+            Column(Modifier.clickable { onCardClick(copy.card) }) {
                 CardImage(copy.card)
                 Text(
                     text = if (copy.quantity > 1) "${copy.quantity}x ${copy.card.name}" else copy.card.name,
@@ -46,5 +48,5 @@ fun CollectionScreen(copies: List<OwnedCopy>, modifier: Modifier = Modifier) {
 @Preview(showBackground = true)
 @Composable
 private fun CollectionScreenPreview() {
-    MTGTheme { CollectionScreen(SampleData.copies) }
+    MTGTheme { CollectionScreen(SampleData.copies, onCardClick = {}) }
 }

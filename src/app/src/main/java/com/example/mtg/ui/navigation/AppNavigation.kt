@@ -24,7 +24,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.example.mtg.data.CardCache
 import com.example.mtg.data.SampleData
+import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
 import com.example.mtg.ui.search.SearchScreen
 
@@ -70,10 +74,16 @@ fun AppNavigation() {
         }
     ) { padding ->
         NavHost(navController, startDestination = "collection", modifier = Modifier.padding(padding)) {
-            composable("collection") { CollectionScreen(SampleData.copies) }
-            composable("search") { SearchScreen() }
+            composable("collection") {
+                CollectionScreen(SampleData.copies, onCardClick = { navController.navigate("card/${it.id}") })
+            }
+            composable("search") { SearchScreen(onCardClick = { navController.navigate("card/${it.id}") }) }
             composable("decks") { Placeholder("Decks") }
             composable("more") { Placeholder("More") }
+            composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                val card = CardCache.get(entry.arguments?.getString("id").orEmpty())
+                if (card != null) CardDetailScreen(card, onBack = { navController.popBackStack() })
+            }
         }
     }
 }

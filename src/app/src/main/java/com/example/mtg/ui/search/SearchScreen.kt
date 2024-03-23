@@ -1,5 +1,6 @@
 package com.example.mtg.ui.search
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mtg.data.model.Card
 import com.example.mtg.ui.components.CardImage
 
 @Composable
-fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
+fun SearchScreen(onCardClick: (Card) -> Unit, viewModel: SearchViewModel = viewModel()) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = viewModel.query,
@@ -52,7 +54,7 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(viewModel.results, key = { it.id }) { card ->
-                    Column {
+                    Column(Modifier.clickable { onCardClick(card) }) {
                         CardImage(card)
                         Text(
                             card.name,

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mtg.data.CardCache
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.scryfall.ScryfallClient
 import kotlinx.coroutines.Job
@@ -36,7 +37,10 @@ class SearchViewModel : ViewModel() {
             loading = true
             error = null
             runCatching { client.search(value).cards }
-                .onSuccess { results = it }
+                .onSuccess { cards ->
+                    cards.forEach(CardCache::remember)
+                    results = cards
+                }
                 .onFailure { error = it.message }
             loading = false
         }
