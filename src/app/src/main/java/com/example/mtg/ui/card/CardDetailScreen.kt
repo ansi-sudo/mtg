@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.example.mtg.data.model.Card
 import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.ManaCost
+import com.example.mtg.ui.components.formatPrice
+import com.example.mtg.ui.components.formatPriceOrDash
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,8 +55,8 @@ fun CardDetailScreen(card: Card, onBack: () -> Unit) {
             DetailLine("Set", "${card.setName} (${card.setCode.uppercase()}) #${card.collectorNumber}")
             DetailLine("Rarity", card.rarity.label)
             DetailLine("Artist", card.artist)
-            DetailLine("Price", card.priceEur?.let { "€%.2f".format(it) } ?: "—")
-            card.priceEurFoil?.let { DetailLine("Foil", "€%.2f".format(it)) }
+            DetailLine("Price", formatPriceOrDash(card.priceEur))
+            card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
         }
     }
 }
