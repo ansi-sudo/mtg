@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -30,6 +31,7 @@ import com.example.mtg.data.CardCache
 import com.example.mtg.data.SampleData
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
+import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 
 /*
@@ -79,7 +81,12 @@ fun AppNavigation() {
             }
             composable("search") { SearchScreen(onCardClick = { navController.navigate("card/${it.id}") }) }
             composable("decks") { Placeholder("Decks") }
-            composable("more") { Placeholder("More") }
+            composable("more") {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
+                }
+            }
+            composable("life") { LifeCounterScreen() }
             composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                 val card = CardCache.get(entry.arguments?.getString("id").orEmpty())
                 if (card != null) CardDetailScreen(card, onBack = { navController.popBackStack() })
