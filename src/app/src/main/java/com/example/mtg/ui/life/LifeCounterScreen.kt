@@ -1,7 +1,7 @@
 package com.example.mtg.ui.life
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,8 +56,8 @@ private fun PlayerPanel(color: Color, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxHeight().clickable { life-- })
-            Box(Modifier.weight(1f).fillMaxHeight().clickable { life++ })
+            RepeatArea(onStep = { life-- }, Modifier.weight(1f).fillMaxHeight())
+            RepeatArea(onStep = { life++ }, Modifier.weight(1f).fillMaxHeight())
         }
         Text(
             life.toString(),
@@ -63,4 +67,29 @@ private fun PlayerPanel(color: Color, modifier: Modifier = Modifier) {
             color = Color.White,
         )
     }
+}
+
+// Tap = one step. Hold = repeat, first slowly then faster.
+@Composable
+private fun RepeatArea(onStep: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.pointerInput(Unit) {
+            coroutineScope {
+                detectTapGestures(onPress = {
+                    onStep()
+                    val repeat = launch {
+                        delay(450)
+                        var interval = 180L
+                        while (true) {
+                            onStep()
+                            delay(interval)
+                            interval = (interval * 0.85).toLong().coerceAtLeast(60)
+                        }
+                    }
+                    tryAwaitRelease()
+                    repeat.cancel()
+                })
+            }
+        }
+    )
 }
