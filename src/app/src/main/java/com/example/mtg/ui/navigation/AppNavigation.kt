@@ -54,9 +54,11 @@ private val tabs = listOf(
 fun AppNavigation() {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
+    // life counter takes the whole screen, no bottom bar
+    val showBar = backStack?.destination?.route != "life"
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            if (showBar) NavigationBar {
                 tabs.forEach { tab ->
                     val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
                     NavigationBarItem(
