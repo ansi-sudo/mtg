@@ -3,6 +3,8 @@ package com.example.mtg.ui.card
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +32,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.Finish
 import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.ManaCost
 import com.example.mtg.ui.components.formatPrice
@@ -86,6 +90,8 @@ fun CardDetailScreen(card: Card, onBack: () -> Unit) {
             DetailLine("Artist", card.artist)
             DetailLine("Price", formatPriceOrDash(card.priceEur))
             card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
+            WhereItIs(card)
+            Spacer(Modifier.height(88.dp)) // room for the fab
         }
     }
 }
@@ -95,5 +101,21 @@ private fun DetailLine(label: String, value: String) {
     Row {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.3f))
         Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.7f))
+    }
+}
+
+// "Where is it?" - one line per place + finish/condition stack
+@Composable
+private fun WhereItIs(card: Card) {
+    val copies = CollectionStore.copiesOf(card.id)
+    Text("In your collection", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+    if (copies.isEmpty()) {
+        Text("You don't own this printing yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    copies.forEach { copy ->
+        val place = CollectionStore.container(copy.containerId)?.name ?: "?"
+        val finish = if (copy.finish == Finish.NonFoil) "" else " · ${copy.finish.label}"
+        DetailLine("${copy.quantity}×", "$place · ${copy.condition.short}$finish")
     }
 }
