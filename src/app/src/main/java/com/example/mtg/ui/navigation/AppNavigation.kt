@@ -31,6 +31,7 @@ import com.example.mtg.data.CardCache
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
 import com.example.mtg.ui.collection.ContainerScreen
+import com.example.mtg.ui.decks.DecksScreen
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 
@@ -89,7 +90,7 @@ fun AppNavigation() {
                 )
             }
             composable("search") { SearchScreen(onCardClick = { navController.navigate("card/${it.id}") }) }
-            composable("decks") { Placeholder("Decks") }
+            composable("decks") { DecksScreen(onDeckClick = { }) }
             composable("more") {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
@@ -102,10 +103,4 @@ fun AppNavigation() {
             }
         }
     }
-}
-
-// TODO remove once the tabs have real screens
-@Composable
-private fun Placeholder(name: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(name) }
 }

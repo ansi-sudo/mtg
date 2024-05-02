@@ -7,7 +7,8 @@ package com.example.mtg.data.model
  * OwnedCopy = copies of a printing you own, in one container, with one finish/condition.
  * CardContainer = a physical place (binder, box, ...).
  *
- * Decks will reference cards by name later so any printing can fill a slot.
+ * Deck  = list of cards for a format. Any printing you own counts for "do I own this?",
+ *         so ownership is checked by card name, not by id.
  */
 
 /** The five colors of Magic. Colorless = empty color identity. */
@@ -53,6 +54,8 @@ data class Card(
     // TODO prices: EUR only for now (Cardmarket). Maybe USD later?
     val priceEur: Double?,
     val priceEurFoil: Double?,
+    /** Per-format legality from Scryfall. A format missing here means "unknown". */
+    val legalities: Map<DeckFormat, Legality> = emptyMap(),
 )
 
 data class OwnedCopy(
@@ -75,4 +78,23 @@ data class CardContainer(
     val id: String,
     val name: String,
     val type: ContainerType,
+)
+
+/** Scryfall's legality values. */
+enum class Legality { Legal, NotLegal, Banned, Restricted }
+
+enum class DeckFormat(val label: String) {
+    Commander("Commander"), Modern("Modern"), Standard("Standard"), Pioneer("Pioneer"), Pauper("Pauper"),
+}
+
+data class DeckCard(val card: Card, val quantity: Int = 1)
+
+data class Deck(
+    val id: String,
+    val name: String,
+    val format: DeckFormat,
+    /** Card whose art represents the deck. Null for a new, empty deck. */
+    val cover: Card?,
+    val colors: List<MtgColor>,
+    val cards: List<DeckCard>,
 )
