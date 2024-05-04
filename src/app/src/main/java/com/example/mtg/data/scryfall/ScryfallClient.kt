@@ -1,6 +1,8 @@
 package com.example.mtg.data.scryfall
 
 import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.DeckFormat
+import com.example.mtg.data.model.Legality
 import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.Rarity
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +59,15 @@ class ScryfallClient {
         const val USER_AGENT = "MTGInventoryApp/0.1 (Android)"
         private const val API = "https://api.scryfall.com"
 
+        // our formats -> Scryfall's keys in "legalities"
+        private val FORMATS = mapOf(
+            DeckFormat.Commander to "commander",
+            DeckFormat.Modern to "modern",
+            DeckFormat.Standard to "standard",
+            DeckFormat.Pioneer to "pioneer",
+            DeckFormat.Pauper to "pauper",
+        )
+
         fun parseCard(json: JSONObject): Card {
             // double faced cards have no top level image_uris, the images are per face
             val faces = json.optJSONArray("card_faces")
@@ -64,6 +75,7 @@ class ScryfallClient {
             val images = json.optJSONObject("image_uris") ?: front?.optJSONObject("image_uris")
             val prices = json.optJSONObject("prices")
             val identity = json.optJSONArray("color_identity")
+            val legal = json.optJSONObject("legalities")
             return Card(
                 id = json.getString("id"),
                 name = json.getString("name"),
@@ -87,6 +99,15 @@ class ScryfallClient {
                 imageArtCrop = images?.stringOrNull("art_crop"),
                 priceEur = prices?.stringOrNull("eur")?.toDoubleOrNull(),
                 priceEurFoil = prices?.stringOrNull("eur_foil")?.toDoubleOrNull(),
+                legalities = FORMATS.mapNotNull { (format, key) ->
+                    when (legal?.stringOrNull(key)) {
+                        "legal" -> format to Legality.Legal
+                        "not_legal" -> format to Legality.NotLegal
+                        "banned" -> format to Legality.Banned
+                        "restricted" -> format to Legality.Restricted
+                        else -> null
+                    }
+                }.toMap(),
             )
         }
 
