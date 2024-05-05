@@ -56,7 +56,21 @@ data class Card(
     val priceEurFoil: Double?,
     /** Per-format legality from Scryfall. A format missing here means "unknown". */
     val legalities: Map<DeckFormat, Legality> = emptyMap(),
-)
+) {
+    /**
+     * Mana value (CMC): numbers count as their value, each colored/colorless symbol as 1,
+     * X as 0, hybrid like {2/W} as its larger half.
+     */
+    val manaValue: Int
+        get() = Regex("""\{([^}]+)\}""").findAll(manaCost).sumOf { match ->
+            match.groupValues[1].split('/').maxOf { part ->
+                part.toIntOrNull() ?: when (part) {
+                    "X", "Y", "Z", "P" -> 0
+                    else -> 1
+                }
+            }
+        }
+}
 
 data class OwnedCopy(
     val card: Card,
