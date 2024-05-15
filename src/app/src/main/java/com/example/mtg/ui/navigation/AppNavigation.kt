@@ -1,6 +1,7 @@
 package com.example.mtg.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -29,6 +30,7 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.example.mtg.data.CardCache
 import com.example.mtg.ui.card.CardDetailScreen
+import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.ui.collection.CollectionScreen
 import com.example.mtg.ui.collection.ContainerScreen
 import com.example.mtg.ui.decks.DeckScreen
@@ -101,10 +103,14 @@ fun AppNavigation() {
             }
             composable("more") {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
+                        Button(onClick = { navController.navigate("scan") }) { Text("Scanner (test)") }
+                    }
                 }
             }
             composable("life") { LifeCounterScreen() }
+            composable("scan") { ScannerScreen() }
             composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                 val card = CardCache.get(entry.arguments?.getString("id").orEmpty())
                 if (card != null) CardDetailScreen(card, onBack = { navController.popBackStack() })
