@@ -61,10 +61,12 @@ fun ScannerScreen() {
     }
 
     var lines by remember { mutableStateOf<List<OcrLine>>(emptyList()) }
+    val parsed = CardTextParser.parse(lines)
     Box(Modifier.fillMaxSize()) {
         CameraPreview(onLines = { lines = it })
         Text(
-            lines.joinToString("\n") { "%.2f %.2f  %s".format(it.x, it.y, it.text) },
+            "name: ${parsed.name}\nset: ${parsed.setCode} #${parsed.collectorNumber} ${parsed.language}\n\n" +
+                lines.joinToString("\n") { "%.2f %.2f  %s".format(it.x, it.y, it.text) },
             color = Color.White,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier
