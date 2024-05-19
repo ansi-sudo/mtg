@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,16 +34,17 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mtg.ui.components.formatPrice
 import java.util.concurrent.Executors
 
 /*
- * Scanner spike. Shows the camera and dumps whatever text ML Kit reads.
- * Goal: find out if the collector line ("141/280 C / M20 • EN") is readable enough
- * to identify the exact printing. Spoiler: mostly yes in good light.
+ * Scanner. Camera preview + ML Kit text recognition, the view model looks the card up.
+ * Collector line OCR works well in good light, glossy sleeves are a problem (glare).
  */
 
 @Composable
-fun ScannerScreen() {
+fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -60,13 +62,18 @@ fun ScannerScreen() {
         return
     }
 
-    var lines by remember { mutableStateOf<List<OcrLine>>(emptyList()) }
-    val parsed = CardTextParser.parse(lines)
+    val status by viewModel.status.collectAsState()
     Box(Modifier.fillMaxSize()) {
-        CameraPreview(onLines = { lines = it })
+        CameraPreview(onLines = viewModel::onFrame)
         Text(
-            "name: ${parsed.name}\nset: ${parsed.setCode} #${parsed.collectorNumber} ${parsed.language}\n\n" +
-                lines.joinToString("\n") { "%.2f %.2f  %s".format(it.x, it.y, it.text) },
+            when (val s = status) {
+                ScanStatus.Searching -> "Hold a card in front of the camera"
+                ScanStatus.LookingUp -> "Looking it up…"
+                is ScanStatus.Found -> "${s.card.name} (${s.card.setCode.uppercase()} #${s.card.collectorNumber})" +
+                    (s.card.priceEur?.let { " · ${formatPrice(it)}" } ?: "") + if (s.exactPrinting) "" else " · printing?"
+                ScanStatus.NotFound -> "Couldn't find that card"
+                is ScanStatus.Error -> s.message
+            },
             color = Color.White,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier

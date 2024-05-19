@@ -1,11 +1,15 @@
 package com.example.mtg.data.scryfall
 
+import android.os.SystemClock
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.Legality
 import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.Rarity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,6 +32,21 @@ data class SearchPage(val cards: List<Card>, val total: Int, val hasMore: Boolea
 
 class ScryfallClient {
 
+    /** Exact printing. Tries the printed language first, then English. */
+    suspend fun cardBySetAndNumber(setCode: String, collectorNumber: String, lang: String? = null): ScryfallCard? {
+        val base = "$API/cards/${enc(setCode.lowercase())}/${enc(collectorNumber)}"
+        if (lang != null && lang != "en") {
+            get("$base/${enc(lang)}")?.let { return it }
+        }
+        return get(base)
+    }
+
+    /** Fuzzy name match ("lightnng bolt" works). Returns Scryfall's default printing. */
+    suspend fun cardByFuzzyName(name: String, setCode: String? = null): ScryfallCard? {
+        val setParam = setCode?.let { "&set=${enc(it.lowercase())}" } ?: ""
+        return get("$API/cards/named?fuzzy=${enc(name)}$setParam")
+    }
+
     suspend fun search(query: String, page: Int = 1): SearchPage {
         val json = getJson("$API/cards/search?q=${enc(query)}&order=edhrec&page=$page")
             ?: return SearchPage(emptyList(), 0, false)
@@ -36,7 +55,10 @@ class ScryfallClient {
         return SearchPage(cards, json.optInt("total_cards", cards.size), json.optBoolean("has_more"))
     }
 
+    private suspend fun get(url: String): ScryfallCard? = getJson(url)?.let(::parseScanned)
+
     private suspend fun getJson(url: String): JSONObject? = withContext(Dispatchers.IO) {
+        respectRateLimit()
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -55,9 +77,40 @@ class ScryfallClient {
         }
     }
 
+    private suspend fun respectRateLimit() = rateLimitMutex.withLock {
+        val wait = lastRequestAt + MIN_REQUEST_INTERVAL_MS - SystemClock.elapsedRealtime()
+        if (wait > 0) delay(wait)
+        lastRequestAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun parseScanned(json: JSONObject): ScryfallCard {
+        val card = parseCard(json)
+        val faces = json.optJSONArray("card_faces")
+        val images = json.optJSONObject("image_uris") ?: faces?.optJSONObject(0)?.optJSONObject("image_uris")
+        return ScryfallCard(
+            id = card.id,
+            name = json.getString("name"),
+            setCode = card.setCode,
+            setName = card.setName,
+            collectorNumber = card.collectorNumber,
+            rarity = json.optString("rarity"),
+            lang = json.optString("lang", "en"),
+            imageSmall = images?.stringOrNull("small"),
+            imageNormal = card.imageNormal,
+            priceEur = card.priceEur,
+            priceEurFoil = card.priceEurFoil,
+            card = card,
+        )
+    }
+
     companion object {
         const val USER_AGENT = "MTGInventoryApp/0.1 (Android)"
         private const val API = "https://api.scryfall.com"
+        private const val MIN_REQUEST_INTERVAL_MS = 100L
+
+        // shared by all clients, the limit is per app not per screen
+        private val rateLimitMutex = Mutex()
+        private var lastRequestAt = 0L
 
         // our formats -> Scryfall's keys in "legalities"
         private val FORMATS = mapOf(
