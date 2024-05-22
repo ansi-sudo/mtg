@@ -9,6 +9,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +29,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -65,6 +74,7 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
     val status by viewModel.status.collectAsState()
     Box(Modifier.fillMaxSize()) {
         CameraPreview(onLines = viewModel::onFrame)
+        GuideOverlay(Modifier.fillMaxSize())
         Text(
             when (val s = status) {
                 ScanStatus.Searching -> "Hold a card in front of the camera"
@@ -112,4 +122,24 @@ private fun CameraPreview(onLines: (List<OcrLine>) -> Unit) {
         }
     }
     AndroidView({ previewView }, Modifier.fillMaxSize())
+}
+
+// Dark outside, card shaped hole in the middle. Same rect the analyzer uses (GuideFrame).
+@Composable
+private fun GuideOverlay(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val r = GuideFrame.rectIn(size.width, size.height)
+        val corner = CornerRadius(r.width() * 0.05f)
+        val hole = Path().apply {
+            addRoundRect(RoundRect(r.left, r.top, r.right, r.bottom, corner))
+        }
+        clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.45f)) }
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(r.left, r.top),
+            size = Size(r.width(), r.height()),
+            cornerRadius = corner,
+            style = Stroke(width = 3.dp.toPx()),
+        )
+    }
 }
