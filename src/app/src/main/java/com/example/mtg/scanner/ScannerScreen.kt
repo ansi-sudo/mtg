@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.mtg.ui.components.formatPrice
 import java.util.concurrent.Executors
 
 /*
@@ -71,26 +71,31 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
         return
     }
 
-    val status by viewModel.status.collectAsState()
+    val state by viewModel.state.collectAsState()
     Box(Modifier.fillMaxSize()) {
         CameraPreview(onLines = viewModel::onFrame)
         GuideOverlay(Modifier.fillMaxSize())
         Text(
-            when (val s = status) {
+            when (val s = state.status) {
                 ScanStatus.Searching -> "Hold a card in front of the camera"
                 ScanStatus.LookingUp -> "Looking it up…"
-                is ScanStatus.Found -> "${s.card.name} (${s.card.setCode.uppercase()} #${s.card.collectorNumber})" +
-                    (s.card.priceEur?.let { " · ${formatPrice(it)}" } ?: "") + if (s.exactPrinting) "" else " · printing?"
+                is ScanStatus.Added -> "Added ${s.card.name}"
                 ScanStatus.NotFound -> "Couldn't find that card"
                 is ScanStatus.Error -> s.message
             },
             color = Color.White,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .padding(12.dp),
+                .align(Alignment.TopCenter)
+                .padding(top = 48.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        SessionSheet(
+            state = state,
+            onQuantity = viewModel::changeQuantity,
+            onClear = viewModel::clearSession,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
