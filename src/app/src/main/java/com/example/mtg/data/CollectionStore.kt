@@ -46,17 +46,19 @@ object CollectionStore {
         quantity: Int = 1,
         finish: Finish = Finish.NonFoil,
         condition: Condition = Condition.NearMint,
+        language: String = "EN",
     ) {
         if (quantity <= 0) return
         CardCache.remember(card)
         // same printing + place + finish + condition = same stack, just bump the count
         val i = copyList.indexOfFirst {
-            it.card.id == card.id && it.containerId == containerId && it.finish == finish && it.condition == condition
+            it.card.id == card.id && it.containerId == containerId && it.finish == finish &&
+                it.condition == condition && it.language == language
         }
         if (i >= 0) {
             copyList[i] = copyList[i].copy(quantity = copyList[i].quantity + quantity)
         } else {
-            copyList += OwnedCopy(card, quantity, finish, condition, containerId = containerId)
+            copyList += OwnedCopy(card, quantity, finish, condition, language, containerId)
         }
     }
 }

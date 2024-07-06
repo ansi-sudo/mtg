@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,7 +30,13 @@ import com.example.mtg.ui.components.formatPriceOrDash
  * collection until you press Add, so mistakes can be fixed first.
  */
 @Composable
-fun SessionSheet(state: ScannerUiState, onQuantity: (String, Int) -> Unit, onClear: () -> Unit, modifier: Modifier = Modifier) {
+fun SessionSheet(
+    state: ScannerUiState,
+    onQuantity: (String, Int) -> Unit,
+    onClear: () -> Unit,
+    onCommit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -41,7 +48,10 @@ fun SessionSheet(state: ScannerUiState, onQuantity: (String, Int) -> Unit, onCle
                     Text("${state.cardCount} cards", style = MaterialTheme.typography.titleMedium)
                     Text(formatPrice(state.totalValue), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (state.session.isNotEmpty()) TextButton(onClick = onClear) { Text("Clear") }
+                if (state.session.isNotEmpty()) {
+                    TextButton(onClick = onClear) { Text("Clear") }
+                    Button(onClick = onCommit) { Text("Add ${state.cardCount}") }
+                }
             }
             LazyColumn(Modifier.heightIn(max = 280.dp)) {
                 items(state.session, key = { it.card.id }) { entry ->

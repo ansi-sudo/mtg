@@ -11,13 +11,19 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mtg.data.CollectionStore
+import com.example.mtg.data.model.CardContainer
 import java.util.concurrent.Executors
 
 /*
@@ -72,6 +80,19 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
     }
 
     val state by viewModel.state.collectAsState()
+    var committing by remember { mutableStateOf(false) }
+    if (committing) CommitDialog(
+        count = state.cardCount,
+        onDismiss = { committing = false },
+        onConfirm = { place ->
+            // scanned cards are near mint, non-foil, in the printed language
+            state.session.forEach { entry ->
+                CollectionStore.add(entry.card.card, place.id, entry.quantity, language = entry.card.lang.uppercase())
+            }
+            viewModel.clearSession()
+            committing = false
+        },
+    )
     Box(Modifier.fillMaxSize()) {
         CameraPreview(onLines = viewModel::onFrame)
         GuideOverlay(Modifier.fillMaxSize())
@@ -95,6 +116,7 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
             state = state,
             onQuantity = viewModel::changeQuantity,
             onClear = viewModel::clearSession,
+            onCommit = { committing = true },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -147,4 +169,23 @@ private fun GuideOverlay(modifier: Modifier = Modifier) {
             style = Stroke(width = 3.dp.toPx()),
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommitDialog(count: Int, onDismiss: () -> Unit, onConfirm: (CardContainer) -> Unit) {
+    var place by remember { mutableStateOf(CollectionStore.containers.firstOrNull()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add $count cards to") },
+        text = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CollectionStore.containers.forEach { c ->
+                    FilterChip(selected = c == place, onClick = { place = c }, label = { Text(c.name) })
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = place != null, onClick = { place?.let(onConfirm) }) { Text("Add") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
