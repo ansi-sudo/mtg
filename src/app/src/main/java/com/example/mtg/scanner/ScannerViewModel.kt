@@ -31,6 +31,7 @@ data class SessionEntry(
 data class ScannerUiState(
     val status: ScanStatus = ScanStatus.Searching,
     val session: List<SessionEntry> = emptyList(),
+    val torchOn: Boolean = false,
 ) {
     val cardCount: Int get() = session.sumOf { it.quantity }
     val totalValue: Double get() = session.sumOf { (it.card.priceEur ?: 0.0) * it.quantity }
@@ -126,6 +127,8 @@ class ScannerViewModel(
             }
         )
     }
+
+    fun toggleTorch() = _state.update { it.copy(torchOn = !it.torchOn) }
 
     fun clearSession() = _state.update { it.copy(session = emptyList(), status = ScanStatus.Searching) }
 

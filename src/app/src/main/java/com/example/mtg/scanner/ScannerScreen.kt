@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -94,8 +96,13 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
         },
     )
     Box(Modifier.fillMaxSize()) {
-        CameraPreview(onLines = viewModel::onFrame)
+        CameraPreview(onLines = viewModel::onFrame, torchOn = state.torchOn)
         GuideOverlay(Modifier.fillMaxSize())
+        FilledIconToggleButton(
+            checked = state.torchOn,
+            onCheckedChange = { viewModel.toggleTorch() },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 16.dp),
+        ) { Text(if (state.torchOn) "On" else "Off", style = MaterialTheme.typography.labelSmall) }
         Text(
             when (val s = state.status) {
                 ScanStatus.Searching -> "Hold a card in front of the camera"
@@ -123,12 +130,14 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
 }
 
 @Composable
-private fun CameraPreview(onLines: (List<OcrLine>) -> Unit) {
+private fun CameraPreview(onLines: (List<OcrLine>) -> Unit, torchOn: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val analyzer = remember { CardTextAnalyzer(onLines) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    LaunchedEffect(camera, torchOn) { camera?.cameraControl?.enableTorch(torchOn) }
 
     DisposableEffect(lifecycleOwner) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
@@ -140,7 +149,7 @@ private fun CameraPreview(onLines: (List<OcrLine>) -> Unit) {
                 .build()
                 .also { it.setAnalyzer(executor, analyzer) }
             provider.unbindAll()
-            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         }, ContextCompat.getMainExecutor(context))
         onDispose {
             providerFuture.get().unbindAll()
