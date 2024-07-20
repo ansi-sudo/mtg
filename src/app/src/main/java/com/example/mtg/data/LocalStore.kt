@@ -1,0 +1,112 @@
+package com.example.mtg.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.CardContainer
+import com.example.mtg.data.model.Condition
+import com.example.mtg.data.model.ContainerType
+import com.example.mtg.data.model.DeckFormat
+import com.example.mtg.data.model.Finish
+import com.example.mtg.data.model.Legality
+import com.example.mtg.data.model.MtgColor
+import com.example.mtg.data.model.OwnedCopy
+import com.example.mtg.data.model.Rarity
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Quick and dirty persistence: the whole collection as one JSON string in SharedPreferences.
+ * Fine for a few hundred cards. Cards are stored in full (incl. prices) so the app works
+ * offline. Prices go stale though.
+ *
+ * TODO move to Room once this gets bigger (and refresh prices)
+ */
+object LocalStore {
+    private const val KEY_COLLECTION = "collection"
+    private var prefs: SharedPreferences? = null
+
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences("mtg", Context.MODE_PRIVATE)
+    }
+
+    fun loadCollection(): Pair<List<CardContainer>, List<OwnedCopy>>? {
+        val raw = prefs?.getString(KEY_COLLECTION, null) ?: return null
+        return runCatching {
+            val json = JSONObject(raw)
+            val containers = json.getJSONArray("containers").objects().map {
+                CardContainer(it.getString("id"), it.getString("name"), ContainerType.valueOf(it.getString("type")))
+            }
+            val copies = json.getJSONArray("copies").objects().map {
+                OwnedCopy(
+                    card = cardFromJson(it.getJSONObject("card")),
+                    quantity = it.getInt("quantity"),
+                    finish = Finish.valueOf(it.getString("finish")),
+                    condition = Condition.valueOf(it.getString("condition")),
+                    language = it.optString("language", "EN"),
+                    containerId = it.getString("containerId"),
+                )
+            }
+            containers to copies
+        }.getOrNull()
+    }
+
+    fun saveCollection(containers: List<CardContainer>, copies: List<OwnedCopy>) {
+        val json = JSONObject()
+            .put("containers", JSONArray(containers.map {
+                JSONObject().put("id", it.id).put("name", it.name).put("type", it.type.name)
+            }))
+            .put("copies", JSONArray(copies.map {
+                JSONObject()
+                    .put("card", cardToJson(it.card))
+                    .put("quantity", it.quantity)
+                    .put("finish", it.finish.name)
+                    .put("condition", it.condition.name)
+                    .put("language", it.language)
+                    .put("containerId", it.containerId)
+            }))
+        prefs?.edit()?.putString(KEY_COLLECTION, json.toString())?.apply()
+    }
+
+    private fun cardToJson(card: Card) = JSONObject()
+        .put("id", card.id)
+        .put("name", card.name)
+        .put("typeLine", card.typeLine)
+        .put("manaCost", card.manaCost)
+        .put("colors", card.colorIdentity.joinToString("") { it.symbol.toString() })
+        .put("rarity", card.rarity.name)
+        .put("set", card.setCode)
+        .put("setName", card.setName)
+        .put("number", card.collectorNumber)
+        .put("artist", card.artist)
+        .put("image", card.imageNormal)
+        .put("artCrop", card.imageArtCrop)
+        .put("eur", card.priceEur)
+        .put("eurFoil", card.priceEurFoil)
+        .put("legal", JSONObject(card.legalities.map { (f, l) -> f.name to l.name }.toMap()))
+
+    private fun cardFromJson(json: JSONObject): Card {
+        val legal = json.optJSONObject("legal")
+        return Card(
+            id = json.getString("id"),
+            name = json.getString("name"),
+            typeLine = json.optString("typeLine"),
+            manaCost = json.optString("manaCost"),
+            colorIdentity = MtgColor.entries.filter { it.symbol in json.optString("colors") },
+            rarity = Rarity.valueOf(json.getString("rarity")),
+            setCode = json.getString("set"),
+            setName = json.optString("setName"),
+            collectorNumber = json.getString("number"),
+            artist = json.optString("artist"),
+            imageNormal = json.optString("image").takeIf { json.has("image") && it.isNotEmpty() },
+            imageArtCrop = json.optString("artCrop").takeIf { json.has("artCrop") && it.isNotEmpty() },
+            priceEur = if (json.has("eur")) json.getDouble("eur") else null,
+            priceEurFoil = if (json.has("eurFoil")) json.getDouble("eurFoil") else null,
+            legalities = DeckFormat.entries.mapNotNull { f ->
+                legal?.optString(f.name)?.takeIf { it.isNotEmpty() }?.let { f to Legality.valueOf(it) }
+            }.toMap(),
+        )
+    }
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+}

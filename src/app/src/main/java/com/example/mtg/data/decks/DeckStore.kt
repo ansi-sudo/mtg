@@ -11,6 +11,7 @@ import java.util.UUID
 
 // In memory like the collection. One sample deck so the list isn't empty.
 object DeckStore {
+    // TODO save decks too
     private val deckList = mutableStateListOf(
         Deck(
             id = "sample-deck",

@@ -13,14 +13,23 @@ import java.util.UUID
  * Your collection: places (binders, boxes) and the copies in them.
  *
  * Plain Compose state lists, so every screen reading these recomposes when something
- * changes. Not saved anywhere yet!! Restarting the app resets to the sample data.
+ * changes. Saved to LocalStore after every change; the sample data is only used on first start.
  */
 object CollectionStore {
-    private val containerList = mutableStateListOf<CardContainer>().apply {
-        add(SampleData.binder)
-        add(SampleData.box)
+    private val containerList = mutableStateListOf<CardContainer>()
+    private val copyList = mutableStateListOf<OwnedCopy>()
+
+    fun load() {
+        val (containers, copies) = LocalStore.loadCollection()
+            ?: (listOf(SampleData.binder, SampleData.box) to SampleData.copies)
+        containerList.clear()
+        containerList += containers
+        copyList.clear()
+        copyList += copies
+        copies.forEach { CardCache.remember(it.card) }
     }
-    private val copyList = mutableStateListOf<OwnedCopy>().apply { addAll(SampleData.copies) }
+
+    private fun save() = LocalStore.saveCollection(containerList, copyList)
 
     val containers: List<CardContainer> get() = containerList
     val copies: List<OwnedCopy> get() = copyList
@@ -37,6 +46,7 @@ object CollectionStore {
     fun createContainer(name: String, type: ContainerType): CardContainer {
         val container = CardContainer("place-" + UUID.randomUUID(), name.trim(), type)
         containerList += container
+        save()
         return container
     }
 
@@ -60,5 +70,6 @@ object CollectionStore {
         } else {
             copyList += OwnedCopy(card, quantity, finish, condition, language, containerId)
         }
+        save()
     }
 }
