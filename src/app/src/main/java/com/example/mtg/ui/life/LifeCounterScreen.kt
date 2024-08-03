@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
@@ -58,8 +59,15 @@ val PlayerColors = listOf(
 @Composable
 fun LifeCounterScreen() {
     var game by remember { mutableStateOf(LifeGame.newGame(2, 20)) }
+    // every change pushes the previous game, undo pops it. Quick taps on the same player
+    // still undo one step at a time, which is a bit annoying but fine for now
+    val undo = remember { ArrayDeque<LifeGame>() }
     var showSettings by remember { mutableStateOf(false) }
-    val change: (Int, Int) -> Unit = { id, delta -> game = game.changeLife(id, delta, System.currentTimeMillis()) }
+    val change: (Int, Int) -> Unit = { id, delta ->
+        undo.addLast(game)
+        if (undo.size > 200) undo.removeFirst()
+        game = game.changeLife(id, delta, System.currentTimeMillis())
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black).padding(6.dp)) {
         val players = game.players
@@ -81,16 +89,23 @@ fun LifeCounterScreen() {
                 }
             }
         }
-        FilledIconButton(
-            onClick = { showSettings = true },
-            modifier = Modifier.align(Alignment.Center).size(56.dp),
-        ) { Icon(Icons.Filled.Settings, contentDescription = "Game settings") }
+        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledIconButton(
+                onClick = { undo.removeLastOrNull()?.let { game = it } },
+                modifier = Modifier.size(56.dp),
+            ) { Icon(Icons.Filled.Refresh, contentDescription = "Undo") }
+            FilledIconButton(
+                onClick = { showSettings = true },
+                modifier = Modifier.size(56.dp),
+            ) { Icon(Icons.Filled.Settings, contentDescription = "Game settings") }
+        }
     }
 
     if (showSettings) GameDialog(
         game = game,
         onDismiss = { showSettings = false },
         onStart = { players, life ->
+            undo.addLast(game)
             game = LifeGame.newGame(players, life, game)
             showSettings = false
         },
