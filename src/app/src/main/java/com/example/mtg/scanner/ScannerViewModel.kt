@@ -86,8 +86,12 @@ class ScannerViewModel(
     private suspend fun lookup(text: CardText, key: String) {
         _state.update { it.copy(status = ScanStatus.LookingUp) }
         try {
+            // a misread number can hit a real but different card, so the name has to agree
             val byNumber = if (text.hasCollectorInfo) {
                 scryfall.cardBySetAndNumber(text.setCode!!, text.collectorNumber!!, text.language)
+                    ?.takeIf { found ->
+                        text.name == null || CardTextParser.nameSimilarity(text.name, found.frontName) >= NAME_MATCH_THRESHOLD
+                    }
             } else null
             val card = byNumber ?: text.name?.let { scryfall.cardByFuzzyName(it) }
             if (card == null) {
@@ -136,5 +140,6 @@ class ScannerViewModel(
         const val REQUIRED_STABLE_FRAMES = 2
         const val RETRY_FAILED_AFTER_MS = 4_000L
         const val UNLOCK_AFTER_MS = 1_200L
+        const val NAME_MATCH_THRESHOLD = 0.6
     }
 }

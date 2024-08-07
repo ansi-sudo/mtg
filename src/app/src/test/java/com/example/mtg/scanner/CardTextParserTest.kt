@@ -84,4 +84,11 @@ class CardTextParserTest {
     fun `nothing readable gives no lookup key`() {
         assertNull(CardTextParser.parse(emptyList()).lookupKey)
     }
+
+    @Test
+    fun `name similarity tolerates OCR typos`() {
+        assertTrue(CardTextParser.nameSimilarity("Lightnlng Bolt", "Lightning Bolt") > 0.85)
+        assertTrue(CardTextParser.nameSimilarity("Counterspell", "Lightning Bolt") < 0.5)
+        assertEquals(1.0, CardTextParser.nameSimilarity("Delver of Secrets", "Delver of Secrets // Insectile Aberration"), 0.0)
+    }
 }

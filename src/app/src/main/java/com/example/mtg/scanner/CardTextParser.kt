@@ -100,4 +100,26 @@ object CardTextParser {
             .trim()
 
     fun normalizeName(name: String): String = name.substringBefore(" // ").lowercase().filter { it.isLetter() }
+
+    /** 0..1, 1 = same name. Levenshtein on the normalized names, so OCR typos still match. */
+    fun nameSimilarity(a: String, b: String): Double {
+        val x = normalizeName(a)
+        val y = normalizeName(b)
+        if (x.isEmpty() || y.isEmpty()) return 0.0
+        return 1.0 - levenshtein(x, y).toDouble() / maxOf(x.length, y.length)
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        var curr = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            curr[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                curr[j] = minOf(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            val tmp = prev; prev = curr; curr = tmp
+        }
+        return prev[b.length]
+    }
 }
