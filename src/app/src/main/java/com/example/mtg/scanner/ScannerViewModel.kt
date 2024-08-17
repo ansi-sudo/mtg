@@ -26,15 +26,22 @@ data class SessionEntry(
     val card: ScryfallCard,
     val quantity: Int,
     val exactPrinting: Boolean,
-)
+    val foil: Boolean = false,
+) {
+    // foil and non-foil of the same printing are separate rows
+    val key: String get() = if (foil) "${card.id}:foil" else card.id
+    val unitPrice: Double? get() = if (foil) card.priceEurFoil ?: card.priceEur else card.priceEur
+}
 
 data class ScannerUiState(
     val status: ScanStatus = ScanStatus.Searching,
     val session: List<SessionEntry> = emptyList(),
     val torchOn: Boolean = false,
+    /** Foil can't be seen reliably by the camera, so it's a switch: new scans are foil while it's on. */
+    val foilMode: Boolean = false,
 ) {
     val cardCount: Int get() = session.sumOf { it.quantity }
-    val totalValue: Double get() = session.sumOf { (it.card.priceEur ?: 0.0) * it.quantity }
+    val totalValue: Double get() = session.sumOf { (it.unitPrice ?: 0.0) * it.quantity }
 }
 
 /*
@@ -110,7 +117,8 @@ class ScannerViewModel(
 
     // newest on top; scanning a card again moves it up and counts it
     private fun addToSession(card: ScryfallCard, exact: Boolean) = _state.update { state ->
-        val existing = state.session.indexOfFirst { it.card.id == card.id }
+        val foil = state.foilMode
+        val existing = state.session.indexOfFirst { it.card.id == card.id && it.foil == foil }
         val session = if (existing >= 0) {
             state.session.toMutableList().apply {
                 val entry = this[existing]
@@ -118,19 +126,21 @@ class ScannerViewModel(
                 add(0, entry.copy(quantity = entry.quantity + 1, exactPrinting = entry.exactPrinting || exact))
             }
         } else {
-            listOf(SessionEntry(card, 1, exact)) + state.session
+            listOf(SessionEntry(card, 1, exact, foil)) + state.session
         }
         state.copy(session = session)
     }
 
-    fun changeQuantity(cardId: String, delta: Int) = _state.update { state ->
+    fun changeQuantity(key: String, delta: Int) = _state.update { state ->
         state.copy(
             session = state.session.mapNotNull { entry ->
-                if (entry.card.id != cardId) entry
+                if (entry.key != key) entry
                 else entry.copy(quantity = entry.quantity + delta).takeIf { it.quantity > 0 }
             }
         )
     }
+
+    fun toggleFoilMode() = _state.update { it.copy(foilMode = !it.foilMode) }
 
     fun toggleTorch() = _state.update { it.copy(torchOn = !it.torchOn) }
 

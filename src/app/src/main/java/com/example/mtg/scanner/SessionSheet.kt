@@ -54,7 +54,7 @@ fun SessionSheet(
                 }
             }
             LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                items(state.session, key = { it.card.id }) { entry ->
+                items(state.session, key = { it.key }) { entry ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -64,15 +64,16 @@ fun SessionSheet(
                         Column(Modifier.weight(1f)) {
                             Text(entry.card.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "${entry.card.setCode.uppercase()} #${entry.card.collectorNumber} · ${formatPriceOrDash(entry.card.priceEur)}" +
+                                (if (entry.foil) "Foil · " else "") +
+                                    "${entry.card.setCode.uppercase()} #${entry.card.collectorNumber} · ${formatPriceOrDash(entry.unitPrice)}" +
                                     if (entry.exactPrinting) "" else " · check printing",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { onQuantity(entry.card.id, -1) }) { Text("−") }
+                        IconButton(onClick = { onQuantity(entry.key, -1) }) { Text("−") }
                         Text("${entry.quantity}")
-                        IconButton(onClick = { onQuantity(entry.card.id, 1) }) { Text("+") }
+                        IconButton(onClick = { onQuantity(entry.key, 1) }) { Text("+") }
                     }
                 }
             }

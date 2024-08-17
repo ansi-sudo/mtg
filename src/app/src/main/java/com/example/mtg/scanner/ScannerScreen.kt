@@ -55,6 +55,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.CardContainer
+import com.example.mtg.data.model.Finish
 import java.util.concurrent.Executors
 
 /*
@@ -87,9 +88,13 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
         count = state.cardCount,
         onDismiss = { committing = false },
         onConfirm = { place ->
-            // scanned cards are near mint, non-foil, in the printed language
+            // scanned cards are near mint, in the printed language
             state.session.forEach { entry ->
-                CollectionStore.add(entry.card.card, place.id, entry.quantity, language = entry.card.lang.uppercase())
+                CollectionStore.add(
+                    entry.card.card, place.id, entry.quantity,
+                    finish = if (entry.foil) Finish.Foil else Finish.NonFoil,
+                    language = entry.card.lang.uppercase(),
+                )
             }
             viewModel.clearSession()
             committing = false
@@ -98,6 +103,12 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
     Box(Modifier.fillMaxSize()) {
         CameraPreview(onLines = viewModel::onFrame, torchOn = state.torchOn)
         GuideOverlay(Modifier.fillMaxSize())
+        FilterChip(
+            selected = state.foilMode,
+            onClick = viewModel::toggleFoilMode,
+            label = { Text("Foil") },
+            modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp, start = 16.dp),
+        )
         FilledIconToggleButton(
             checked = state.torchOn,
             onCheckedChange = { viewModel.toggleTorch() },
