@@ -50,6 +50,21 @@ object CollectionStore {
         return container
     }
 
+    fun renameContainer(id: String, name: String) {
+        val i = containerList.indexOfFirst { it.id == id }
+        val clean = name.trim()
+        if (i < 0 || clean.isEmpty()) return
+        containerList[i] = containerList[i].copy(name = clean)
+        save()
+    }
+
+    // deleting a place deletes the cards in it too (no "move to" yet)
+    fun deleteContainer(id: String) {
+        containerList.removeAll { it.id == id }
+        copyList.removeAll { it.containerId == id }
+        save()
+    }
+
     fun add(
         card: Card,
         containerId: String,
