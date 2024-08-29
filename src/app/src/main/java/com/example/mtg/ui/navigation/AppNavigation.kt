@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,8 +113,10 @@ fun AppNavigation() {
             composable("life") { LifeCounterScreen() }
             composable("scan") { ScannerScreen() }
             composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-                val card = CardCache.get(entry.arguments?.getString("id").orEmpty())
-                if (card != null) CardDetailScreen(card, onBack = { navController.popBackStack() })
+                // after process death only the id survives, so the card may have to be fetched again
+                val id = entry.arguments?.getString("id").orEmpty()
+                val card by produceState(CardCache.get(id), id) { if (value == null) value = runCatching { CardCache.fetch(id) }.getOrNull() }
+                card?.let { CardDetailScreen(it, onBack = { navController.popBackStack() }) }
             }
         }
     }

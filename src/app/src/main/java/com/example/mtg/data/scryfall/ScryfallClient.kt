@@ -55,6 +55,8 @@ class ScryfallClient {
         return SearchPage(cards, json.optInt("total_cards", cards.size), json.optBoolean("has_more"))
     }
 
+    suspend fun cardById(id: String): Card? = getJson("$API/cards/${enc(id)}")?.let(::parseCard)
+
     private suspend fun get(url: String): ScryfallCard? = getJson(url)?.let(::parseScanned)
 
     private suspend fun getJson(url: String): JSONObject? = withContext(Dispatchers.IO) {
