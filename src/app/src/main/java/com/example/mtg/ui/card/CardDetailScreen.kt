@@ -37,12 +37,13 @@ import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
 import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.ManaCost
+import com.example.mtg.ui.components.sharedCardElement
 import com.example.mtg.ui.components.formatPrice
 import com.example.mtg.ui.components.formatPriceOrDash
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CardDetailScreen(card: Card, onBack: () -> Unit) {
+fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -79,7 +80,7 @@ fun CardDetailScreen(card: Card, onBack: () -> Unit) {
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CardImage(card, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            CardImage(card, Modifier.fillMaxWidth().padding(horizontal = 24.dp).sharedCardElement(sharedKey))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(card.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 ManaCost(card.manaCost)

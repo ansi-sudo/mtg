@@ -29,10 +29,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.mtg.data.CardCache
+import com.example.mtg.data.model.Card
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.ui.collection.CollectionScreen
+import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
+import com.example.mtg.ui.components.LocalSharedTransitionScope
 import com.example.mtg.ui.collection.ContainerScreen
 import com.example.mtg.ui.decks.DeckScreen
 import com.example.mtg.ui.decks.DecksScreen
@@ -55,6 +62,7 @@ private val tabs = listOf(
     Tab("more", "More", Icons.Filled.Person),
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
@@ -82,42 +90,61 @@ fun AppNavigation() {
             }
         }
     ) { padding ->
-        NavHost(navController, startDestination = "collection", modifier = Modifier.padding(padding)) {
-            composable("collection") {
-                CollectionScreen(onContainerClick = { navController.navigate("container/${it.id}") })
-            }
-            composable("container/{id}") { entry ->
-                ContainerScreen(
-                    containerId = entry.arguments?.getString("id").orEmpty(),
-                    onCardClick = { navController.navigate("card/${it.id}") },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("search") { SearchScreen(onCardClick = { navController.navigate("card/${it.id}") }) }
-            composable("decks") { DecksScreen(onDeckClick = { navController.navigate("deck/${it.id}") }) }
-            composable("deck/{id}") { entry ->
-                DeckScreen(
-                    deckId = entry.arguments?.getString("id").orEmpty(),
-                    onCardClick = { navController.navigate("card/${it.id}") },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("more") {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
-                        Button(onClick = { navController.navigate("scan") }) { Text("Scanner (test)") }
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                NavHost(navController, startDestination = "collection", modifier = Modifier.padding(padding)) {
+                    val openCard: (Card, String) -> Unit = { card, key -> navController.navigate("card/${card.id}?key=$key") }
+                    composable("collection") {
+                        CollectionScreen(onContainerClick = { navController.navigate("container/${it.id}") })
+                    }
+                    composable("container/{id}") { entry ->
+                        WithNavScope {
+                            ContainerScreen(
+                                containerId = entry.arguments?.getString("id").orEmpty(),
+                                onCardClick = openCard,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                    composable("search") { WithNavScope { SearchScreen(onCardClick = openCard) } }
+                    composable("decks") { DecksScreen(onDeckClick = { navController.navigate("deck/${it.id}") }) }
+                    composable("deck/{id}") { entry ->
+                        DeckScreen(
+                            deckId = entry.arguments?.getString("id").orEmpty(),
+                            onCardClick = { openCard(it, it.id) },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable("more") {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
+                                Button(onClick = { navController.navigate("scan") }) { Text("Scanner (test)") }
+                            }
+                        }
+                    }
+                    composable("life") { LifeCounterScreen() }
+                    composable("scan") { ScannerScreen() }
+                    composable(
+                        "card/{id}?key={key}",
+                        arguments = listOf(
+                            navArgument("id") { type = NavType.StringType },
+                            navArgument("key") { type = NavType.StringType; nullable = true },
+                        ),
+                    ) { entry ->
+                        // after process death only the id survives, so the card may have to be fetched again
+                        val id = entry.arguments?.getString("id").orEmpty()
+                        val key = entry.arguments?.getString("key") ?: id
+                        val card by produceState(CardCache.get(id), id) { if (value == null) value = runCatching { CardCache.fetch(id) }.getOrNull() }
+                        WithNavScope { card?.let { CardDetailScreen(it, sharedKey = key, onBack = { navController.popBackStack() }) } }
                     }
                 }
             }
-            composable("life") { LifeCounterScreen() }
-            composable("scan") { ScannerScreen() }
-            composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-                // after process death only the id survives, so the card may have to be fetched again
-                val id = entry.arguments?.getString("id").orEmpty()
-                val card by produceState(CardCache.get(id), id) { if (value == null) value = runCatching { CardCache.fetch(id) }.getOrNull() }
-                card?.let { CardDetailScreen(it, onBack = { navController.popBackStack() }) }
-            }
         }
     }
+}
+
+@Composable
+private fun AnimatedContentScope.WithNavScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this, content = content)
 }

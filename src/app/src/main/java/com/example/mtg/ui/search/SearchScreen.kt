@@ -26,9 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mtg.data.model.Card
 import com.example.mtg.ui.components.CardImage
+import com.example.mtg.ui.components.sharedCardElement
 
 @Composable
-fun SearchScreen(onCardClick: (Card) -> Unit, viewModel: SearchViewModel = viewModel()) {
+fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel = viewModel()) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = viewModel.query,
@@ -54,8 +55,8 @@ fun SearchScreen(onCardClick: (Card) -> Unit, viewModel: SearchViewModel = viewM
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(viewModel.results, key = { it.id }) { card ->
-                    Column(Modifier.clickable { onCardClick(card) }) {
-                        CardImage(card)
+                    Column(Modifier.clickable { onCardClick(card, "search-${card.id}") }) {
+                        CardImage(card, Modifier.sharedCardElement("search-${card.id}"))
                         Text(
                             card.name,
                             style = MaterialTheme.typography.labelMedium,

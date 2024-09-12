@@ -31,10 +31,11 @@ import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.ui.components.CardImage
+import com.example.mtg.ui.components.sharedCardElement
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContainerScreen(containerId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) {
+fun ContainerScreen(containerId: String, onCardClick: (Card, String) -> Unit, onBack: () -> Unit) {
     val container = CollectionStore.container(containerId) ?: return
     val copies = CollectionStore.copiesIn(containerId)
     var menu by remember { mutableStateOf(false) }
@@ -84,8 +85,9 @@ fun ContainerScreen(containerId: String, onCardClick: (Card) -> Unit, onBack: ()
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(copies) { copy ->
-                Column(Modifier.clickable { onCardClick(copy.card) }) {
-                    CardImage(copy.card)
+                val key = "place-$containerId-${copy.card.id}-${copy.finish}-${copy.condition}-${copy.language}"
+                Column(Modifier.clickable { onCardClick(copy.card, key) }) {
+                    CardImage(copy.card, Modifier.sharedCardElement(key))
                     Text(
                         text = if (copy.quantity > 1) "${copy.quantity}x ${copy.card.name}" else copy.card.name,
                         style = MaterialTheme.typography.labelMedium,
