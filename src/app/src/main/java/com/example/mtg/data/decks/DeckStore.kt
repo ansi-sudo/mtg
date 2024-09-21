@@ -1,41 +1,60 @@
 package com.example.mtg.data.decks
 
 import androidx.compose.runtime.mutableStateListOf
+import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
+import com.example.mtg.data.LocalStore
 import com.example.mtg.data.SampleData
+import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.MtgColor
 import java.util.UUID
 
-// In memory like the collection. One sample deck so the list isn't empty.
+/**
+ * Decks, saved with LocalStore like the collection. Colors come from the cards;
+ * the cover is the first card added.
+ */
 object DeckStore {
-    // TODO save decks too
-    private val deckList = mutableStateListOf(
-        Deck(
-            id = "sample-deck",
-            name = "Jund Lands",
-            format = DeckFormat.Modern,
-            cover = SampleData.wrenn,
-            colors = listOf(MtgColor.Black, MtgColor.Red, MtgColor.Green),
-            cards = listOf(
-                DeckCard(SampleData.wrenn, 4),
-                DeckCard(SampleData.bolt, 4),
-                DeckCard(SampleData.sheoldred, 2),
-                DeckCard(SampleData.llanowar, 4),
-            ),
-        )
-    )
+    private val deckList = mutableStateListOf<Deck>()
 
     val decks: List<Deck> get() = deckList
+
+    fun load() {
+        deckList.clear()
+        deckList += LocalStore.loadDecks() ?: listOf(sampleDeck())
+        deckList.forEach { deck -> deck.cards.forEach { CardCache.remember(it.card) } }
+    }
 
     fun deck(id: String): Deck? = deckList.firstOrNull { it.id == id }
 
     fun create(name: String, format: DeckFormat): Deck {
         val deck = Deck("deck-" + UUID.randomUUID(), name.trim(), format, null, emptyList(), emptyList())
         deckList += deck
+        save()
         return deck
+    }
+
+    fun quantityIn(deckId: String, cardId: String): Int =
+        deck(deckId)?.cards?.firstOrNull { it.card.id == cardId }?.quantity ?: 0
+
+    fun setQuantity(deckId: String, card: Card, quantity: Int) {
+        val i = deckList.indexOfFirst { it.id == deckId }
+        if (i < 0) return
+        val deck = deckList[i]
+        val others = deck.cards.filter { it.card.id != card.id }
+        val cards = if (quantity > 0) {
+            val existing = deck.cards.indexOfFirst { it.card.id == card.id }
+            if (existing >= 0) deck.cards.map { if (it.card.id == card.id) it.copy(quantity = quantity) else it }
+            else deck.cards + DeckCard(card, quantity)
+        } else others
+        deckList[i] = deck.copy(
+            cards = cards,
+            cover = deck.cover?.takeIf { c -> cards.any { it.card.id == c.id } } ?: cards.firstOrNull()?.card,
+            colors = MtgColor.entries.filter { color -> cards.any { color in it.card.colorIdentity } },
+        )
+        save()
     }
 
     /** How many copies of a card (any printing) you own. */
@@ -43,4 +62,20 @@ object DeckStore {
         CollectionStore.copies.filter { it.card.name == card.card.name }.sumOf { it.quantity }
 
     fun ownedCount(deck: Deck): Int = deck.cards.sumOf { minOf(it.quantity, owned(it)) }
+
+    private fun save() = LocalStore.saveDecks(deckList)
+
+    private fun sampleDeck() = Deck(
+        id = "sample-deck",
+        name = "Jund Lands",
+        format = DeckFormat.Modern,
+        cover = SampleData.wrenn,
+        colors = listOf(MtgColor.Black, MtgColor.Red, MtgColor.Green),
+        cards = listOf(
+            DeckCard(SampleData.wrenn, 4),
+            DeckCard(SampleData.bolt, 4),
+            DeckCard(SampleData.sheoldred, 2),
+            DeckCard(SampleData.llanowar, 4),
+        ),
+    )
 }

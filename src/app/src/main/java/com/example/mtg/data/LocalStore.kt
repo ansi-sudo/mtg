@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.CardContainer
 import com.example.mtg.data.model.Condition
+import com.example.mtg.data.model.Deck
+import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.ContainerType
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.Finish
@@ -24,6 +26,7 @@ import org.json.JSONObject
  */
 object LocalStore {
     private const val KEY_COLLECTION = "collection"
+    private const val KEY_DECKS = "decks"
     private var prefs: SharedPreferences? = null
 
     fun init(context: Context) {
@@ -66,6 +69,37 @@ object LocalStore {
                     .put("containerId", it.containerId)
             }))
         prefs?.edit()?.putString(KEY_COLLECTION, json.toString())?.apply()
+    }
+
+    fun loadDecks(): List<Deck>? {
+        val raw = prefs?.getString(KEY_DECKS, null) ?: return null
+        return runCatching {
+            JSONArray(raw).objects().map { d ->
+                val cards = d.getJSONArray("cards").objects().map { DeckCard(cardFromJson(it.getJSONObject("card")), it.getInt("quantity")) }
+                val coverId = d.optString("cover")
+                Deck(
+                    id = d.getString("id"),
+                    name = d.getString("name"),
+                    format = DeckFormat.valueOf(d.getString("format")),
+                    cover = cards.firstOrNull { it.card.id == coverId }?.card ?: cards.firstOrNull()?.card,
+                    colors = MtgColor.entries.filter { it.symbol in d.optString("colors") },
+                    cards = cards,
+                )
+            }
+        }.getOrNull()
+    }
+
+    fun saveDecks(decks: List<Deck>) {
+        val json = JSONArray(decks.map { deck ->
+            JSONObject()
+                .put("id", deck.id)
+                .put("name", deck.name)
+                .put("format", deck.format.name)
+                .put("cover", deck.cover?.id)
+                .put("colors", deck.colors.joinToString("") { it.symbol.toString() })
+                .put("cards", JSONArray(deck.cards.map { JSONObject().put("card", cardToJson(it.card)).put("quantity", it.quantity) }))
+        })
+        prefs?.edit()?.putString(KEY_DECKS, json.toString())?.apply()
     }
 
     private fun cardToJson(card: Card) = JSONObject()
