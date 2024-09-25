@@ -43,6 +43,8 @@ import com.example.mtg.ui.components.LocalSharedTransitionScope
 import com.example.mtg.ui.collection.ContainerScreen
 import com.example.mtg.ui.decks.DeckScreen
 import com.example.mtg.ui.decks.DecksScreen
+import com.example.mtg.ui.decks.NewDeckScreen
+import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 
@@ -107,7 +109,21 @@ fun AppNavigation() {
                         }
                     }
                     composable("search") { WithNavScope { SearchScreen(onCardClick = openCard) } }
-                    composable("decks") { DecksScreen(onDeckClick = { navController.navigate("deck/${it.id}") }) }
+                    composable("decks") {
+                        DecksScreen(
+                            onDeckClick = { navController.navigate("deck/${it.id}") },
+                            onNewDeck = { navController.navigate("new-deck") },
+                        )
+                    }
+                    composable("new-deck") {
+                        NewDeckScreen(
+                            onCreate = { name, format ->
+                                val deck = DeckStore.create(name, format)
+                                navController.navigate("deck/${deck.id}") { popUpTo("decks") }
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                     composable("deck/{id}") { entry ->
                         DeckScreen(
                             deckId = entry.arguments?.getString("id").orEmpty(),

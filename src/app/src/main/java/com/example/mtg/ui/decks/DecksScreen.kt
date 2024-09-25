@@ -1,6 +1,7 @@
 package com.example.mtg.ui.decks
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +29,8 @@ import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.ColorIdentity
 
 @Composable
-fun DecksScreen(onDeckClick: (Deck) -> Unit) {
+fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Text("Decks", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 16.dp))
@@ -51,5 +57,12 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit) {
                 }
             }
         }
+    }
+    ExtendedFloatingActionButton(
+        onClick = onNewDeck,
+        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+        text = { Text("New deck") },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+    )
     }
 }
