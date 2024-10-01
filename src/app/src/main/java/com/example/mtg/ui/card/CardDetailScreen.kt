@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -45,6 +46,8 @@ import com.example.mtg.ui.components.formatPriceOrDash
 @Composable
 fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
+    var toDeck by remember { mutableStateOf(false) }
+    if (toDeck) ToDeckSheet(card, onDismiss = { toDeck = false })
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     if (adding) AddToCollectionSheet(
@@ -91,6 +94,7 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
             DetailLine("Artist", card.artist)
             DetailLine("Price", formatPriceOrDash(card.priceEur))
             card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
+            OutlinedButton(onClick = { toDeck = true }) { Text("Add to deck") }
             WhereItIs(card)
             Spacer(Modifier.height(88.dp)) // room for the fab
         }

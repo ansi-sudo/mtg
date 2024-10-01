@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
+import com.example.mtg.data.decks.DeckStore
+import androidx.compose.ui.text.style.TextAlign
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Condition
 import com.example.mtg.data.model.Finish
@@ -133,4 +135,30 @@ private fun Label(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
     )
+}
+
+/** −/+ per deck. Changes apply right away, there's no save button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ToDeckSheet(card: Card, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("Add to deck", style = MaterialTheme.typography.titleLarge)
+            if (DeckStore.decks.isEmpty()) {
+                Text("No decks yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+            }
+            DeckStore.decks.forEach { deck ->
+                val count = DeckStore.quantityIn(deck.id, card.id)
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(deck.name, style = MaterialTheme.typography.titleMedium)
+                        Text(deck.format.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    FilledTonalIconButton(enabled = count > 0, onClick = { DeckStore.setQuantity(deck.id, card, count - 1) }) { Text("−") }
+                    Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
+                    FilledTonalIconButton(onClick = { DeckStore.setQuantity(deck.id, card, count + 1) }) { Text("+") }
+                }
+            }
+        }
+    }
 }
