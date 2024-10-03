@@ -1,6 +1,11 @@
 package com.example.mtg.ui.decks
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.DeckLegality
 import com.example.mtg.data.model.legality
 import com.example.mtg.ui.components.ManaCost
@@ -76,6 +82,7 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
+                ManaCurve(deck.cards)
             }
             sections.forEach { (section, cards) ->
                 item(key = section) {
@@ -107,6 +114,36 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                         }
                         ManaCost(dc.card.manaCost, size = 16.dp)
                     }
+                }
+            }
+        }
+    }
+}
+
+// bars for mana value 0..7+, lands don't count
+@Composable
+private fun ManaCurve(cards: List<DeckCard>) {
+    val counts = IntArray(8)
+    cards.filter { "Land" !in it.card.typeLine }.forEach { counts[it.card.manaValue.coerceAtMost(7)] += it.quantity }
+    val max = counts.max().coerceAtLeast(1)
+    val bar = MaterialTheme.colorScheme.primary
+    Column(Modifier.padding(vertical = 12.dp)) {
+        Text("Mana curve", style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.fillMaxWidth().height(96.dp).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            counts.forEachIndexed { mv, count ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (count > 0) Text("$count", style = MaterialTheme.typography.labelSmall)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height((64f * count / max).dp)
+                            .background(bar, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    )
+                    Text(if (mv == 7) "7+" else "$mv", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
