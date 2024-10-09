@@ -4,11 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -20,7 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import com.example.mtg.R
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -55,13 +51,13 @@ import com.example.mtg.ui.search.SearchScreen
  * Scan will probably be a big button in the middle later.
  */
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: Int, val selectedIcon: Int)
 
 private val tabs = listOf(
-    Tab("collection", "Collection", Icons.Filled.Home),
-    Tab("search", "Search", Icons.Filled.Search),
-    Tab("decks", "Decks", Icons.Filled.List),
-    Tab("more", "More", Icons.Filled.Person),
+    Tab("collection", "Collection", R.drawable.ic_playing_cards, R.drawable.ic_playing_cards_filled),
+    Tab("search", "Search", R.drawable.ic_search, R.drawable.ic_search_filled),
+    Tab("decks", "Decks", R.drawable.ic_style, R.drawable.ic_style_filled),
+    Tab("more", "More", R.drawable.ic_person, R.drawable.ic_person_filled),
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -85,7 +81,7 @@ fun AppNavigation() {
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(tab.icon, contentDescription = null) },
+                        icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
                         label = { Text(tab.label) },
                     )
                 }

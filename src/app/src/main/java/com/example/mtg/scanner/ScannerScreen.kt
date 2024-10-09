@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +49,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.mtg.R
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -113,7 +116,7 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
             checked = state.torchOn,
             onCheckedChange = { viewModel.toggleTorch() },
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 16.dp),
-        ) { Text(if (state.torchOn) "On" else "Off", style = MaterialTheme.typography.labelSmall) }
+        ) { Icon(painterResource(R.drawable.ic_flashlight_on), contentDescription = "Torch") }
         Text(
             when (val s = state.status) {
                 ScanStatus.Searching -> "Hold a card in front of the camera"

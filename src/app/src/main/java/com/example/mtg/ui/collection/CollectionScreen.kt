@@ -1,5 +1,6 @@
 package com.example.mtg.ui.collection
 
+import com.example.mtg.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -23,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
@@ -73,7 +73,7 @@ fun CollectionScreen(onContainerClick: (CardContainer) -> Unit, modifier: Modifi
     FloatingActionButton(
         onClick = { creating = true },
         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-    ) { Icon(Icons.Filled.Add, contentDescription = "New place") }
+    ) { Icon(painterResource(R.drawable.ic_add), contentDescription = "New place") }
     }
 }
 
