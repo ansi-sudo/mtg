@@ -3,6 +3,7 @@ package com.example.mtg.ui.theme
 import androidx.compose.ui.graphics.Color
 import com.example.mtg.data.model.MtgColor
 
+// Fallback brand palette (only used if dynamic color is turned off).
 val Purple80 = Color(0xFFD0BCFF)
 val PurpleGrey80 = Color(0xFFCCC2DC)
 val Pink80 = Color(0xFFEFB8C8)

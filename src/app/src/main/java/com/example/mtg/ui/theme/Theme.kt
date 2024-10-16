@@ -2,42 +2,38 @@ package com.example.mtg.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.example.mtg.data.settings.ThemeMode
+import com.example.mtg.data.settings.ThemePalette
+import com.example.mtg.data.settings.ThemeSettings
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-)
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.System -> isSystemInDarkTheme()
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+}
 
 /**
- * Material You colors from the wallpaper. minSdk is 31 now so dynamic color is always there;
- * the purple schemes are only for previews.
+ * Wallpaper colors (Material You) or one of the mana palettes, light or dark.
+ * [dynamicColor] = false (previews) uses the Island palette.
  */
 @Composable
 fun MTGTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    palette: ThemePalette = ThemeSettings.palette,
+    darkTheme: Boolean = ThemeSettings.mode.isDark(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val effective = if (!dynamicColor && palette == ThemePalette.Dynamic) ThemePalette.Blue else palette
+    val colorScheme = if (effective == ThemePalette.Dynamic) {
+        val context = LocalContext.current
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        seededColorScheme(effective, darkTheme)
     }
 
     MaterialTheme(
