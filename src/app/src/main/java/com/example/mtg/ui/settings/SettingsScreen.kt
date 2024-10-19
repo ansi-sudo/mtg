@@ -1,0 +1,159 @@
+package com.example.mtg.ui.settings
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.example.mtg.R
+import com.example.mtg.data.settings.ThemeMode
+import com.example.mtg.data.settings.ThemePalette
+import com.example.mtg.data.settings.ThemeSettings
+import com.example.mtg.ui.components.ManaSymbol
+import com.example.mtg.ui.theme.isDark
+import com.example.mtg.ui.theme.seededColorScheme
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val dark = ThemeSettings.mode.isDark()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                },
+            )
+        }
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        ) {
+            Label("Mode")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { i, mode ->
+                    SegmentedButton(
+                        selected = ThemeSettings.mode == mode,
+                        onClick = { ThemeSettings.chooseMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                        label = { Text(mode.label) },
+                    )
+                }
+            }
+            Label("Colors")
+            PaletteGrid(ThemeSettings.palette, dark, ThemeSettings::choosePalette)
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+    )
+}
+
+private fun manaOf(palette: ThemePalette): String? = when (palette) {
+    ThemePalette.Dynamic -> null
+    ThemePalette.White -> "W"
+    ThemePalette.Blue -> "U"
+    ThemePalette.Black -> "B"
+    ThemePalette.Red -> "R"
+    ThemePalette.Green -> "G"
+}
+
+@Composable
+private fun schemeFor(palette: ThemePalette, dark: Boolean): ColorScheme =
+    if (palette == ThemePalette.Dynamic) {
+        val context = LocalContext.current
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else seededColorScheme(palette, dark)
+
+@Composable
+private fun PaletteGrid(selected: ThemePalette, dark: Boolean, onSelect: (ThemePalette) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemePalette.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { p ->
+                    PaletteTile(p, schemeFor(p, dark), p == selected, { onSelect(p) }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+// each tile is drawn in its own palette so you see it before picking it
+@Composable
+private fun PaletteTile(palette: ThemePalette, scheme: ColorScheme, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(if (selected) 28.dp else 16.dp)
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = scheme.surfaceContainerHigh,
+        modifier = modifier
+            .height(120.dp)
+            .then(if (selected) Modifier.border(3.dp, scheme.primary, shape) else Modifier),
+    ) {
+        Box(Modifier.fillMaxSize().padding(14.dp)) {
+            Swatch(scheme, Modifier.align(Alignment.TopStart).size(52.dp))
+            if (selected) Icon(
+                painterResource(R.drawable.ic_check), null, tint = scheme.primary,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+            Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
+                val mana = manaOf(palette)
+                if (mana != null) ManaSymbol(mana, size = 20.dp)
+                else Icon(painterResource(R.drawable.ic_palette), null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(palette.label, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(scheme: ColorScheme, modifier: Modifier) {
+    Canvas(modifier) {
+        val s = Size(size.minDimension, size.minDimension)
+        drawArc(scheme.primary, 180f, 180f, useCenter = true, size = s)
+        drawArc(scheme.secondaryContainer, 90f, 90f, useCenter = true, size = s)
+        drawArc(scheme.tertiary, 0f, 90f, useCenter = true, size = s)
+    }
+}

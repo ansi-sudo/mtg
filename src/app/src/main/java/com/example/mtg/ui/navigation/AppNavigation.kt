@@ -43,6 +43,7 @@ import com.example.mtg.ui.decks.NewDeckScreen
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
+import com.example.mtg.ui.settings.SettingsScreen
 
 /*
  * Navigation:
@@ -132,10 +133,12 @@ fun AppNavigation() {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
                                 Button(onClick = { navController.navigate("scan") }) { Text("Scanner (test)") }
+                                Button(onClick = { navController.navigate("settings") }) { Text("Settings") }
                             }
                         }
                     }
                     composable("life") { LifeCounterScreen() }
+                    composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }) }
                     composable("scan") { ScannerScreen() }
                     composable(
                         "card/{id}?key={key}",
