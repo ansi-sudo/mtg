@@ -23,23 +23,31 @@ private class TonalPalette(private val hue: Double, private val chroma: Double) 
     fun tone(t: Int): Color = cache.getOrPut(t) { lchToColor(t.toDouble(), chroma, hue) }
 }
 
-private data class Seed(val hue: Double, val chroma: Double)
+// Accent (tertiary) is hand picked per color now. A fixed hue rotation made red and white
+// go olive in light mode. Neighbours of the primary keep primary -> tertiary gradients nice.
+private data class Seed(
+    val hue: Double,
+    val chroma: Double,
+    val secondaryChroma: Double,
+    val tertiaryHue: Double,
+    val tertiaryChroma: Double,
+    val neutralChroma: Double = 5.0,
+)
 
 private val seeds = mapOf(
-    ThemePalette.White to Seed(hue = 86.0, chroma = 40.0),
-    ThemePalette.Blue to Seed(hue = 262.0, chroma = 70.0),
-    ThemePalette.Black to Seed(hue = 318.0, chroma = 42.0),
-    ThemePalette.Red to Seed(hue = 32.0, chroma = 80.0),
-    ThemePalette.Green to Seed(hue = 142.0, chroma = 64.0),
+    ThemePalette.White to Seed(hue = 86.0, chroma = 40.0, secondaryChroma = 9.0, tertiaryHue = 76.0, tertiaryChroma = 32.0, neutralChroma = 4.0),
+    ThemePalette.Blue to Seed(hue = 262.0, chroma = 70.0, secondaryChroma = 26.0, tertiaryHue = 222.0, tertiaryChroma = 44.0, neutralChroma = 6.0),
+    ThemePalette.Black to Seed(hue = 318.0, chroma = 42.0, secondaryChroma = 14.0, tertiaryHue = 8.0, tertiaryChroma = 52.0, neutralChroma = 4.0),
+    ThemePalette.Red to Seed(hue = 32.0, chroma = 80.0, secondaryChroma = 28.0, tertiaryHue = 56.0, tertiaryChroma = 72.0, neutralChroma = 6.0),
+    ThemePalette.Green to Seed(hue = 142.0, chroma = 64.0, secondaryChroma = 24.0, tertiaryHue = 185.0, tertiaryChroma = 42.0, neutralChroma = 6.0),
 )
 
 private class Palettes(seed: Seed) {
     val primary = TonalPalette(seed.hue, seed.chroma)
-    val secondary = TonalPalette(seed.hue, seed.chroma / 3)
-    // TODO accent: fixed +60° for now, looks off for some colors
-    val tertiary = TonalPalette(seed.hue + 60.0, seed.chroma * 0.6)
-    val neutral = TonalPalette(seed.hue, 6.0)
-    val neutralVariant = TonalPalette(seed.hue, 12.0)
+    val secondary = TonalPalette(seed.hue, seed.secondaryChroma)
+    val tertiary = TonalPalette(seed.tertiaryHue, seed.tertiaryChroma)
+    val neutral = TonalPalette(seed.hue, seed.neutralChroma)
+    val neutralVariant = TonalPalette(seed.hue, seed.neutralChroma * 2)
     val error = TonalPalette(30.0, 70.0)
 }
 
