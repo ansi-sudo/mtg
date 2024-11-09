@@ -1,12 +1,19 @@
 package com.example.mtg
 
 import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.LocalStore
 import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.data.scryfall.ScryfallClient
 import com.example.mtg.data.settings.ThemeSettings
+import okhttp3.OkHttpClient
 
-class MtgApplication : Application() {
+class MtgApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
@@ -14,5 +21,23 @@ class MtgApplication : Application() {
         ThemeSettings.init(this)
         CollectionStore.load()
         DeckStore.load()
+    }
+
+    // Coil 3 doesn't do networking by itself anymore. Scryfall's image CDN also wants a
+    // proper User-Agent, so images go through okhttp with ours.
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("User-Agent", ScryfallClient.USER_AGENT)
+                        .build()
+                )
+            }
+            .build()
+        return ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { okHttp })) }
+            .crossfade(true)
+            .build()
     }
 }
