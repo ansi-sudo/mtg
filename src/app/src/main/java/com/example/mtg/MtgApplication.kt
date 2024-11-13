@@ -9,6 +9,7 @@ import coil3.request.crossfade
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.LocalStore
 import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.data.life.LifeGameStore
 import com.example.mtg.data.scryfall.ScryfallClient
 import com.example.mtg.data.settings.ThemeSettings
 import okhttp3.OkHttpClient
@@ -19,6 +20,7 @@ class MtgApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         LocalStore.init(this)
         ThemeSettings.init(this)
+        LifeGameStore.init(this)
         CollectionStore.load()
         DeckStore.load()
     }

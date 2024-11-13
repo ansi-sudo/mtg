@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mtg.data.life.LifeGame
+import com.example.mtg.data.life.LifeGameStore
 import com.example.mtg.data.life.LifePlayer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
  * long sides: left column turned 90° one way, right column the other way, so everyone
  * reads their own number. Settings button in the middle.
  *
- * TODO: remember the game when leaving, undo, 5-6 players
+ * TODO: 5-6 players
  */
 
 val PlayerColors = listOf(
@@ -57,15 +58,10 @@ val PlayerColors = listOf(
 
 @Composable
 fun LifeCounterScreen() {
-    var game by remember { mutableStateOf(LifeGame.newGame(2, 20)) }
-    // every change pushes the previous game, undo pops it. Quick taps on the same player
-    // still undo one step at a time, which is a bit annoying but fine for now
-    val undo = remember { ArrayDeque<LifeGame>() }
+    val game = LifeGameStore.game
     var showSettings by remember { mutableStateOf(false) }
     val change: (Int, Int) -> Unit = { id, delta ->
-        undo.addLast(game)
-        if (undo.size > 200) undo.removeFirst()
-        game = game.changeLife(id, delta, System.currentTimeMillis())
+        LifeGameStore.update { it.changeLife(id, delta, System.currentTimeMillis()) }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black).padding(6.dp)) {
@@ -90,7 +86,8 @@ fun LifeCounterScreen() {
         }
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilledIconButton(
-                onClick = { undo.removeLastOrNull()?.let { game = it } },
+                enabled = LifeGameStore.canUndo,
+                onClick = LifeGameStore::undo,
                 modifier = Modifier.size(56.dp),
             ) { Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo") }
             FilledIconButton(
@@ -104,8 +101,7 @@ fun LifeCounterScreen() {
         game = game,
         onDismiss = { showSettings = false },
         onStart = { players, life ->
-            undo.addLast(game)
-            game = LifeGame.newGame(players, life, game)
+            LifeGameStore.update { LifeGame.newGame(players, life, it) }
             showSettings = false
         },
     )
