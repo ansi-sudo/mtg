@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,9 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,17 +46,49 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
- * Life counter. 2 players face each other (top one upside down). 3-4 players sit on the
- * long sides: left column turned 90° one way, right column the other way, so everyone
- * reads their own number. Settings button in the middle.
- *
- * TODO: 5-6 players
+ * Life counter. 2 players face each other (top one upside down). More players sit on the
+ * long sides of the phone, turned towards their edge; with an odd count one player gets
+ * the short top edge. Players go round the table clockwise. Settings button in the middle.
  */
 
 val PlayerColors = listOf(
     Color(0xFF7C4DFF), Color(0xFFFF7043), Color(0xFF26A69A), Color(0xFFEC407A),
     Color(0xFF42A5F5), Color(0xFF9CCC65),
 )
+
+internal data class Seat(val player: Int, val rotation: Int)
+
+// rows top to bottom; rotation = which way the panel faces (0 = normal, 180 = upside down)
+internal fun seating(count: Int): List<List<Seat>> {
+    if (count == 2) return listOf(listOf(Seat(0, 180)), listOf(Seat(1, 0)))
+    val top = count % 2
+    val rows = (count - top) / 2
+    val sides = (0 until rows).map { r -> listOf(Seat(count - 1 - r, 90), Seat(top + r, 270)) }
+    return if (top == 1) listOf(listOf(Seat(0, 180))) + sides else sides
+}
+
+// Like Modifier.rotate, but for 90/270 the child is measured with width and height swapped,
+// so the text inside lays out for the rotated panel instead of being squashed.
+fun Modifier.rotateLayout(degrees: Int): Modifier = when (degrees.mod(360)) {
+    0 -> this
+    90, 270 -> this.layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            Constraints(
+                minWidth = constraints.minHeight, maxWidth = constraints.maxHeight,
+                minHeight = constraints.minWidth, maxHeight = constraints.maxWidth,
+            )
+        )
+        layout(placeable.height, placeable.width) {
+            placeable.placeWithLayer((placeable.height - placeable.width) / 2, (placeable.width - placeable.height) / 2) {
+                rotationZ = degrees.toFloat()
+            }
+        }
+    }
+    else -> this.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0) { rotationZ = degrees.toFloat() } }
+    }
+}
 
 @Composable
 fun LifeCounterScreen() {
@@ -65,22 +99,12 @@ fun LifeCounterScreen() {
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black).padding(6.dp)) {
-        val players = game.players
-        if (players.size == 2) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PlayerPanel(players[0], change, rotation = 180f, modifier = Modifier.weight(1f))
-                PlayerPanel(players[1], change, rotation = 0f, modifier = Modifier.weight(1f))
-            }
-        } else {
-            // odd player out gets the bottom row
-            val left = players.filterIndexed { i, _ -> i % 2 == 0 }
-            val right = players.filterIndexed { i, _ -> i % 2 == 1 }
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    left.forEach { PlayerPanel(it, change, rotation = 90f, modifier = Modifier.weight(1f)) }
-                }
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    right.forEach { PlayerPanel(it, change, rotation = -90f, modifier = Modifier.weight(1f)) }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            seating(game.players.size).forEach { row ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { seat ->
+                        PlayerPanel(game.players[seat.player], change, seat.rotation, Modifier.weight(1f).fillMaxHeight())
+                    }
                 }
             }
         }
@@ -118,7 +142,7 @@ private fun GameDialog(game: LifeGame, onDismiss: () -> Unit, onStart: (Int, Int
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Players")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (2..4).forEach { n -> FilterChip(players == n, onClick = { players = n }, label = { Text("$n") }) }
+                    (2..6).forEach { n -> FilterChip(players == n, onClick = { players = n }, label = { Text("$n") }) }
                 }
                 Text("Starting life")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,7 +156,7 @@ private fun GameDialog(game: LifeGame, onDismiss: () -> Unit, onStart: (Int, Int
 }
 
 @Composable
-private fun PlayerPanel(player: LifePlayer, onChange: (Int, Int) -> Unit, rotation: Float, modifier: Modifier = Modifier) {
+private fun PlayerPanel(player: LifePlayer, onChange: (Int, Int) -> Unit, rotation: Int, modifier: Modifier = Modifier) {
     val out = player.outReason != null
     Box(
         modifier
@@ -141,7 +165,7 @@ private fun PlayerPanel(player: LifePlayer, onChange: (Int, Int) -> Unit, rotati
             .background(if (out) Color.DarkGray else PlayerColors[player.color % PlayerColors.size]),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxSize().rotate(rotation), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().rotateLayout(rotation), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxSize()) {
                 RepeatArea(onStep = { onChange(player.id, -1) }, Modifier.weight(1f).fillMaxHeight())
                 RepeatArea(onStep = { onChange(player.id, 1) }, Modifier.weight(1f).fillMaxHeight())
