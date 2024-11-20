@@ -2,6 +2,8 @@ package com.example.mtg.ui.life
 
 import com.example.mtg.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,6 +97,17 @@ fun Modifier.rotateLayout(degrees: Int): Modifier = when (degrees.mod(360)) {
 fun LifeCounterScreen() {
     val game = LifeGameStore.game
     var showSettings by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LifePlayer?>(null) }
+    editing?.let { player ->
+        PlayerDialog(
+            player = player,
+            onDismiss = { editing = null },
+            onSave = { name, color ->
+                LifeGameStore.update { it.rename(player.id, name).recolor(player.id, color) }
+                editing = null
+            },
+        )
+    }
     val change: (Int, Int) -> Unit = { id, delta ->
         LifeGameStore.update { it.changeLife(id, delta, System.currentTimeMillis()) }
     }
@@ -103,7 +117,11 @@ fun LifeCounterScreen() {
             seating(game.players.size).forEach { row ->
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { seat ->
-                        PlayerPanel(game.players[seat.player], change, seat.rotation, Modifier.weight(1f).fillMaxHeight())
+                        PlayerPanel(
+                            game.players[seat.player], change, seat.rotation,
+                            onEdit = { editing = game.players[seat.player] },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
                 }
             }
@@ -156,7 +174,13 @@ private fun GameDialog(game: LifeGame, onDismiss: () -> Unit, onStart: (Int, Int
 }
 
 @Composable
-private fun PlayerPanel(player: LifePlayer, onChange: (Int, Int) -> Unit, rotation: Int, modifier: Modifier = Modifier) {
+private fun PlayerPanel(
+    player: LifePlayer,
+    onChange: (Int, Int) -> Unit,
+    rotation: Int,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val out = player.outReason != null
     Box(
         modifier
@@ -171,7 +195,12 @@ private fun PlayerPanel(player: LifePlayer, onChange: (Int, Int) -> Unit, rotati
                 RepeatArea(onStep = { onChange(player.id, 1) }, Modifier.weight(1f).fillMaxHeight())
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(player.name, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    player.name,
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.clickable(onClick = onEdit).padding(8.dp),
+                )
                 Text(
                     player.life.toString(),
                     fontSize = 88.sp,
@@ -205,5 +234,34 @@ private fun RepeatArea(onStep: () -> Unit, modifier: Modifier = Modifier) {
                 })
             }
         }
+    )
+}
+
+@Composable
+private fun PlayerDialog(player: LifePlayer, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+    var name by remember { mutableStateOf(player.name) }
+    var color by remember { mutableIntStateOf(player.color) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Player") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerColors.forEachIndexed { i, c ->
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .then(if (i == color) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                .clickable { color = i }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name, color) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
