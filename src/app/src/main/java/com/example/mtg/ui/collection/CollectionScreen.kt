@@ -27,6 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.CardContainer
+import com.example.mtg.ui.components.ValueSummaryCard
 import com.example.mtg.ui.components.formatPrice
 import com.example.mtg.ui.theme.MTGTheme
 
@@ -50,6 +51,7 @@ fun CollectionScreen(onContainerClick: (CardContainer) -> Unit, modifier: Modifi
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
+            ValueSummaryCard(CollectionStore.totalValue, CollectionStore.valueHistory, Modifier.padding(bottom = 16.dp))
         }
         items(CollectionStore.containers, key = { it.id }) { container ->
             Card(

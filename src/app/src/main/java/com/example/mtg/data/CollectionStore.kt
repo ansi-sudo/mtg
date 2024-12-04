@@ -1,12 +1,14 @@
 package com.example.mtg.data
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.CardContainer
 import com.example.mtg.data.model.Condition
 import com.example.mtg.data.model.ContainerType
 import com.example.mtg.data.model.Finish
 import com.example.mtg.data.model.OwnedCopy
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -18,6 +20,10 @@ import java.util.UUID
 object CollectionStore {
     private val containerList = mutableStateListOf<CardContainer>()
     private val copyList = mutableStateListOf<OwnedCopy>()
+    private val history = mutableStateMapOf<Long, Double>()
+
+    /** Total value per day, oldest first, last 30 days. */
+    val valueHistory: List<Double> get() = history.toSortedMap().values.toList()
 
     fun load() {
         val (containers, copies) = LocalStore.loadCollection()
@@ -27,9 +33,23 @@ object CollectionStore {
         copyList.clear()
         copyList += copies
         copies.forEach { CardCache.remember(it.card) }
+        history.clear()
+        history += LocalStore.loadHistory()
+        recordValue()
     }
 
-    private fun save() = LocalStore.saveCollection(containerList, copyList)
+    // one snapshot per day, overwritten during the day. Only days the app was opened count.
+    fun recordValue() {
+        val today = LocalDate.now().toEpochDay()
+        history[today] = totalValue
+        history.keys.filter { it < today - 29 }.forEach { history.remove(it) }
+        LocalStore.saveHistory(history)
+    }
+
+    private fun save() {
+        LocalStore.saveCollection(containerList, copyList)
+        recordValue()
+    }
 
     val containers: List<CardContainer> get() = containerList
     val copies: List<OwnedCopy> get() = copyList

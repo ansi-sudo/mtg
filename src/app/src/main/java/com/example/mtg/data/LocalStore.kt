@@ -27,6 +27,7 @@ import org.json.JSONObject
 object LocalStore {
     private const val KEY_COLLECTION = "collection"
     private const val KEY_DECKS = "decks"
+    private const val KEY_HISTORY = "value_history"
     private var prefs: SharedPreferences? = null
 
     fun init(context: Context) {
@@ -69,6 +70,21 @@ object LocalStore {
                     .put("containerId", it.containerId)
             }))
         prefs?.edit()?.putString(KEY_COLLECTION, json.toString())?.apply()
+    }
+
+    /** day (epoch day) -> total value */
+    fun loadHistory(): Map<Long, Double> {
+        val raw = prefs?.getString(KEY_HISTORY, null) ?: return emptyMap()
+        return runCatching {
+            val json = JSONObject(raw)
+            json.keys().asSequence().associate { it.toLong() to json.getDouble(it) }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveHistory(history: Map<Long, Double>) {
+        val json = JSONObject()
+        history.forEach { (day, value) -> json.put(day.toString(), value) }
+        prefs?.edit()?.putString(KEY_HISTORY, json.toString())?.apply()
     }
 
     fun loadDecks(): List<Deck>? {
