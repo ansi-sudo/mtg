@@ -49,6 +49,7 @@ object LocalStore {
                     condition = Condition.valueOf(it.getString("condition")),
                     language = it.optString("language", "EN"),
                     containerId = it.getString("containerId"),
+                    addedAt = it.optLong("addedAt"),
                 )
             }
             containers to copies
@@ -68,6 +69,7 @@ object LocalStore {
                     .put("condition", it.condition.name)
                     .put("language", it.language)
                     .put("containerId", it.containerId)
+                    .put("addedAt", it.addedAt)
             }))
         prefs?.edit()?.putString(KEY_COLLECTION, json.toString())?.apply()
     }

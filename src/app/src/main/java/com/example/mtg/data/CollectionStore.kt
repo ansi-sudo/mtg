@@ -63,6 +63,10 @@ object CollectionStore {
     fun containerValue(containerId: String) = copiesIn(containerId).sumOf { it.value }
     fun containerCount(containerId: String) = copiesIn(containerId).sumOf { it.quantity }
 
+    val recentlyAdded: List<OwnedCopy> get() = copyList.sortedByDescending { it.addedAt }
+    val mostValuable: List<OwnedCopy>
+        get() = copyList.sortedByDescending { if (it.finish == Finish.NonFoil) it.card.priceEur else it.card.priceEurFoil ?: it.card.priceEur }
+
     fun createContainer(name: String, type: ContainerType): CardContainer {
         val container = CardContainer("place-" + UUID.randomUUID(), name.trim(), type)
         containerList += container
@@ -100,10 +104,11 @@ object CollectionStore {
             it.card.id == card.id && it.containerId == containerId && it.finish == finish &&
                 it.condition == condition && it.language == language
         }
+        val now = System.currentTimeMillis()
         if (i >= 0) {
-            copyList[i] = copyList[i].copy(quantity = copyList[i].quantity + quantity)
+            copyList[i] = copyList[i].copy(quantity = copyList[i].quantity + quantity, addedAt = now)
         } else {
-            copyList += OwnedCopy(card, quantity, finish, condition, language, containerId)
+            copyList += OwnedCopy(card, quantity, finish, condition, language, containerId, now)
         }
         save()
     }

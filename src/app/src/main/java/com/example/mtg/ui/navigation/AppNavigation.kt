@@ -94,7 +94,12 @@ fun AppNavigation() {
                 NavHost(navController, startDestination = "collection", modifier = Modifier.padding(padding)) {
                     val openCard: (Card, String) -> Unit = { card, key -> navController.navigate("card/${card.id}?key=$key") }
                     composable("collection") {
-                        CollectionScreen(onContainerClick = { navController.navigate("container/${it.id}") })
+                        WithNavScope {
+                            CollectionScreen(
+                                onContainerClick = { navController.navigate("container/${it.id}") },
+                                onCardClick = openCard,
+                            )
+                        }
                     }
                     composable("container/{id}") { entry ->
                         WithNavScope {

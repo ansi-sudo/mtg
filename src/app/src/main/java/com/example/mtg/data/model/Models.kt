@@ -79,6 +79,8 @@ data class OwnedCopy(
     val condition: Condition = Condition.NearMint,
     val language: String = "EN",
     val containerId: String,
+    /** When it was added (epoch millis). */
+    val addedAt: Long = 0,
 ) {
     val value: Double get() = ((if (finish == Finish.NonFoil) card.priceEur else card.priceEurFoil ?: card.priceEur) ?: 0.0) * quantity
 }
