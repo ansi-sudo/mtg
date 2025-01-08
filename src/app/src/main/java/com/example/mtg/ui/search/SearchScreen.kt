@@ -1,17 +1,12 @@
 package com.example.mtg.ui.search
 
 import com.example.mtg.R
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,12 +16,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
-import com.example.mtg.ui.components.CardImage
-import com.example.mtg.ui.components.sharedCardElement
+import com.example.mtg.ui.components.CardGrid
+import com.example.mtg.ui.components.CardGridItem
+import com.example.mtg.ui.components.formatPriceOrDash
 
 @Composable
 fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel = viewModel()) {
@@ -48,25 +44,18 @@ fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(16.dp),
             )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 104.dp),
+            else -> CardGrid(
+                items = viewModel.results.map { card ->
+                    CardGridItem(
+                        card = card,
+                        key = "search-${card.id}",
+                        count = CollectionStore.copiesOf(card.id).sumOf { it.quantity },
+                        caption = formatPriceOrDash(card.priceEur),
+                    )
+                },
+                onClick = { onCardClick(it.card, it.key) },
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(viewModel.results, key = { it.id }) { card ->
-                    Column(Modifier.clickable { onCardClick(card, "search-${card.id}") }) {
-                        CardImage(card, Modifier.sharedCardElement("search-${card.id}"))
-                        Text(
-                            card.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-            }
+            )
         }
     }
 }

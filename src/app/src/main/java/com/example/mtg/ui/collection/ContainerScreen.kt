@@ -1,20 +1,12 @@
 package com.example.mtg.ui.collection
 
 import com.example.mtg.R
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -25,12 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
-import com.example.mtg.ui.components.CardImage
-import com.example.mtg.ui.components.sharedCardElement
+import com.example.mtg.data.model.Finish
+import com.example.mtg.ui.components.CardGrid
+import com.example.mtg.ui.components.CardGridItem
+import com.example.mtg.ui.components.formatPriceOrDash
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,26 +69,17 @@ fun ContainerScreen(containerId: String, onCardClick: (Card, String) -> Unit, on
             )
         }
     ) { padding ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 104.dp),
+        CardGrid(
+            items = copies.map { copy ->
+                CardGridItem(
+                    card = copy.card,
+                    key = "place-$containerId-${copy.card.id}-${copy.finish}-${copy.condition}-${copy.language}",
+                    count = copy.quantity,
+                    caption = formatPriceOrDash(if (copy.finish == Finish.NonFoil) copy.card.priceEur else copy.card.priceEurFoil),
+                )
+            },
+            onClick = { onCardClick(it.card, it.key) },
             modifier = Modifier.padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(copies) { copy ->
-                val key = "place-$containerId-${copy.card.id}-${copy.finish}-${copy.condition}-${copy.language}"
-                Column(Modifier.clickable { onCardClick(copy.card, key) }) {
-                    CardImage(copy.card, Modifier.sharedCardElement(key))
-                    Text(
-                        text = if (copy.quantity > 1) "${copy.quantity}x ${copy.card.name}" else copy.card.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
+        )
     }
 }
