@@ -3,6 +3,10 @@ package com.example.mtg.ui.collection
 import com.example.mtg.R
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,13 +27,25 @@ import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
 import com.example.mtg.ui.components.CardGrid
 import com.example.mtg.ui.components.CardGridItem
+import com.example.mtg.ui.components.fullWidthItem
 import com.example.mtg.ui.components.formatPriceOrDash
+
+enum class CardSort(val label: String) { Value("Value"), Name("Name"), Set("Set"), Color("Color") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContainerScreen(containerId: String, onCardClick: (Card, String) -> Unit, onBack: () -> Unit) {
     val container = CollectionStore.container(containerId) ?: return
-    val copies = CollectionStore.copiesIn(containerId)
+    var sort by rememberSaveable { mutableStateOf(CardSort.Value) }
+    val copies = CollectionStore.copiesIn(containerId).let { copies ->
+        when (sort) {
+            CardSort.Value -> copies.sortedByDescending { it.value / it.quantity }
+            CardSort.Name -> copies.sortedBy { it.card.name }
+            CardSort.Set -> copies.sortedBy { it.card.setName }
+            // colorless last
+            CardSort.Color -> copies.sortedBy { it.card.colorIdentity.firstOrNull()?.ordinal ?: 9 }
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -80,6 +96,15 @@ fun ContainerScreen(containerId: String, onCardClick: (Card, String) -> Unit, on
             },
             onClick = { onCardClick(it.card, it.key) },
             modifier = Modifier.padding(padding),
+            header = {
+                fullWidthItem("sort") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CardSort.entries.forEach { option ->
+                            FilterChip(selected = sort == option, onClick = { sort = option }, label = { Text(option.label) })
+                        }
+                    }
+                }
+            },
         )
     }
 }
