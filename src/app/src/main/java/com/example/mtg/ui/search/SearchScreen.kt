@@ -45,7 +45,8 @@ fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel
                 modifier = Modifier.padding(16.dp),
             )
             else -> CardGrid(
-                items = viewModel.results.map { card ->
+                // nothing typed = your own cards
+                items = (if (viewModel.query.isBlank()) CollectionStore.copies.map { it.card }.distinctBy { it.id } else viewModel.results).map { card ->
                     CardGridItem(
                         card = card,
                         key = "search-${card.id}",
