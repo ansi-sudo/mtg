@@ -13,6 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -26,6 +31,14 @@ import com.example.mtg.ui.components.formatPriceOrDash
 
 @Composable
 fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel = viewModel()) {
+    val gridState = rememberLazyGridState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= gridState.layoutInfo.totalItemsCount - 12
+        }
+    }
+    LaunchedEffect(nearEnd) { if (nearEnd) viewModel.loadMore() }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = viewModel.query,
@@ -56,6 +69,7 @@ fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel
                 },
                 onClick = { onCardClick(it.card, it.key) },
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                state = gridState,
             )
         }
     }
