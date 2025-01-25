@@ -133,6 +133,7 @@ object LocalStore {
         .put("artist", card.artist)
         .put("image", card.imageNormal)
         .put("artCrop", card.imageArtCrop)
+        .put("back", card.imageBack)
         .put("eur", card.priceEur)
         .put("eurFoil", card.priceEurFoil)
         .put("legal", JSONObject(card.legalities.map { (f, l) -> f.name to l.name }.toMap()))
@@ -154,6 +155,7 @@ object LocalStore {
             imageArtCrop = json.optString("artCrop").takeIf { json.has("artCrop") && it.isNotEmpty() },
             priceEur = if (json.has("eur")) json.getDouble("eur") else null,
             priceEurFoil = if (json.has("eurFoil")) json.getDouble("eurFoil") else null,
+            imageBack = json.optString("back").takeIf { json.has("back") && it.isNotEmpty() },
             legalities = DeckFormat.entries.mapNotNull { f ->
                 legal?.optString(f.name)?.takeIf { it.isNotEmpty() }?.let { f to Legality.valueOf(it) }
             }.toMap(),

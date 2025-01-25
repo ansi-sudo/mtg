@@ -128,6 +128,8 @@ class ScryfallClient {
             val faces = json.optJSONArray("card_faces")
             val front = faces?.optJSONObject(0)
             val images = json.optJSONObject("image_uris") ?: front?.optJSONObject("image_uris")
+            // split/adventure cards have card_faces too but one image, only real DFCs have a back
+            val backImages = if (json.has("image_uris")) null else faces?.optJSONObject(1)?.optJSONObject("image_uris")
             val prices = json.optJSONObject("prices")
             val identity = json.optJSONArray("color_identity")
             val legal = json.optJSONObject("legalities")
@@ -163,6 +165,7 @@ class ScryfallClient {
                         else -> null
                     }
                 }.toMap(),
+                imageBack = backImages?.stringOrNull("normal"),
             )
         }
 

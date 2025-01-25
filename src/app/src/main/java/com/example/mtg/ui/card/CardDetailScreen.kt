@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
-import com.example.mtg.ui.components.CardImage
+import com.example.mtg.ui.components.FlippableCardImage
 import com.example.mtg.ui.components.ManaCost
 import com.example.mtg.ui.components.sharedCardElement
 import com.example.mtg.ui.components.formatPrice
@@ -82,7 +82,7 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CardImage(card, Modifier.fillMaxWidth().padding(horizontal = 24.dp).sharedCardElement(sharedKey))
+            FlippableCardImage(card, Modifier.fillMaxWidth().padding(horizontal = 24.dp).sharedCardElement(sharedKey))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(card.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 ManaCost(card.manaCost)

@@ -1,6 +1,14 @@
 package com.example.mtg.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -79,4 +87,34 @@ private fun CardPlaceholder(card: Card, modifier: Modifier) {
 private fun gradientFor(card: Card): List<Color> = when {
     card.colorIdentity.size > 2 -> listOf(ManaColors.Gold, ManaColors.Gold.copy(alpha = 0.7f))
     else -> ManaColors.identityGradient(card.colorIdentity)
+}
+
+/**
+ * Card that turns over in 3D on tap when it has a back face. Past 90° the back is drawn
+ * (mirrored, so it isn't backwards).
+ */
+@Composable
+fun FlippableCardImage(card: Card, modifier: Modifier = Modifier) {
+    if (card.imageBack == null) {
+        CardImage(card, modifier)
+        return
+    }
+    var flipped by remember { mutableStateOf(false) }
+    val angle by animateFloatAsState(if (flipped) 180f else 0f, tween(450), label = "flip")
+    Box(
+        modifier
+            .graphicsLayer {
+                rotationY = angle
+                cameraDistance = 16f * density
+            }
+            .clickable { flipped = !flipped }
+    ) {
+        if (angle <= 90f) {
+            CardImage(card)
+        } else {
+            Box(Modifier.graphicsLayer { rotationY = 180f }) {
+                CardImage(card.copy(imageNormal = card.imageBack))
+            }
+        }
+    }
 }

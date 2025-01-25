@@ -56,6 +56,8 @@ data class Card(
     val priceEurFoil: Double?,
     /** Per-format legality from Scryfall. A format missing here means "unknown". */
     val legalities: Map<DeckFormat, Legality> = emptyMap(),
+    /** Image of the back face for double-faced cards (transform, MDFC); null for normal cards. */
+    val imageBack: String? = null,
 ) {
     /**
      * Mana value (CMC): numbers count as their value, each colored/colorless symbol as 1,
