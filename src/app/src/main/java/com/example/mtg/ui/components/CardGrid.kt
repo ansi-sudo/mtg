@@ -41,6 +41,7 @@ data class CardGridItem(
     val key: String,
     val count: Int = 0,
     val caption: String? = null,
+    val foil: Boolean = false,
 )
 
 @Composable
@@ -70,7 +71,7 @@ fun CardGrid(
 @Composable
 fun CardGridTile(item: CardGridItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.clickable(onClick = onClick)) {
-        CardImage(card = item.card, modifier = Modifier.fillMaxWidth().sharedCardElement(item.key))
+        CardImage(card = item.card, modifier = Modifier.fillMaxWidth().sharedCardElement(item.key), foil = item.foil)
         if (item.caption != null || item.count > 0) {
             Row(Modifier.padding(top = 4.dp, start = 2.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(

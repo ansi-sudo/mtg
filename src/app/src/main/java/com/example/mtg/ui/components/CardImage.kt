@@ -1,6 +1,14 @@
 package com.example.mtg.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,7 +50,7 @@ val CardShape = RoundedCornerShape(percent = 5)
  * image loads and stays for cards without an image (and in previews).
  */
 @Composable
-fun CardImage(card: Card, modifier: Modifier = Modifier) {
+fun CardImage(card: Card, modifier: Modifier = Modifier, foil: Boolean = false) {
     Box(
         modifier
             .aspectRatio(CARD_ASPECT_RATIO)
@@ -57,6 +65,7 @@ fun CardImage(card: Card, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        if (foil) FoilSheen(Modifier.fillMaxSize())
     }
 }
 
@@ -117,4 +126,42 @@ fun FlippableCardImage(card: Card, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * Rainbow band sweeping diagonally over a card, for foils. Drawn with Screen blending so it
+ * only lightens. Reads the animation in the draw phase so it doesn't recompose every frame.
+ *
+ * TODO: real foils shimmer with the phone's tilt, could use the rotation sensor some day
+ */
+@Composable
+fun FoilSheen(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "foil")
+    val progress = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+        label = "foilShift",
+    )
+    Box(
+        modifier.drawWithContent {
+            drawContent()
+            val shift = 0.25f + 1.5f * progress.value
+            val w = size.width
+            val h = size.height
+            drawRect(
+                brush = Brush.linearGradient(
+                    0.0f to Color.Transparent,
+                    0.35f to Color(0x33FF80C0),
+                    0.45f to Color(0x4080E0FF),
+                    0.55f to Color(0x40FFF080),
+                    0.65f to Color(0x3380FFB0),
+                    1.0f to Color.Transparent,
+                    start = Offset(w * shift - w, h * shift - h),
+                    end = Offset(w * shift, h * shift),
+                ),
+                blendMode = BlendMode.Screen,
+            )
+        }
+    )
 }

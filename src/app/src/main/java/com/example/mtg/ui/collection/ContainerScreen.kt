@@ -92,6 +92,7 @@ fun ContainerScreen(containerId: String, onCardClick: (Card, String) -> Unit, on
                     key = "place-$containerId-${copy.card.id}-${copy.finish}-${copy.condition}-${copy.language}",
                     count = copy.quantity,
                     caption = formatPriceOrDash(if (copy.finish == Finish.NonFoil) copy.card.priceEur else copy.card.priceEurFoil),
+                    foil = copy.finish != Finish.NonFoil,
                 )
             },
             onClick = { onCardClick(it.card, it.key) },
