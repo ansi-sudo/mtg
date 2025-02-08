@@ -119,8 +119,8 @@ fun AppNavigation() {
                     }
                     composable("new-deck") {
                         NewDeckScreen(
-                            onCreate = { name, format ->
-                                val deck = DeckStore.create(name, format)
+                            onCreate = { name, format, status ->
+                                val deck = DeckStore.create(name, format, status)
                                 navController.navigate("deck/${deck.id}") { popUpTo("decks") }
                             },
                             onBack = { navController.popBackStack() },

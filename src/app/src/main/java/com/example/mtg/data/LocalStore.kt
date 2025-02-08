@@ -9,6 +9,7 @@ import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.ContainerType
 import com.example.mtg.data.model.DeckFormat
+import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.data.model.Finish
 import com.example.mtg.data.model.Legality
 import com.example.mtg.data.model.MtgColor
@@ -102,6 +103,7 @@ object LocalStore {
                     cover = cards.firstOrNull { it.card.id == coverId }?.card ?: cards.firstOrNull()?.card,
                     colors = MtgColor.entries.filter { it.symbol in d.optString("colors") },
                     cards = cards,
+                    status = d.optString("status").let { s -> DeckStatus.entries.firstOrNull { it.name == s } },
                 )
             }
         }.getOrNull()
@@ -114,6 +116,7 @@ object LocalStore {
                 .put("name", deck.name)
                 .put("format", deck.format.name)
                 .put("cover", deck.cover?.id)
+                .put("status", deck.status?.name)
                 .put("colors", deck.colors.joinToString("") { it.symbol.toString() })
                 .put("cards", JSONArray(deck.cards.map { JSONObject().put("card", cardToJson(it.card)).put("quantity", it.quantity) }))
         })

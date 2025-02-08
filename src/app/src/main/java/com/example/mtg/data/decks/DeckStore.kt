@@ -9,6 +9,7 @@ import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.DeckFormat
+import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.data.model.MtgColor
 import java.util.UUID
 
@@ -29,8 +30,8 @@ object DeckStore {
 
     fun deck(id: String): Deck? = deckList.firstOrNull { it.id == id }
 
-    fun create(name: String, format: DeckFormat): Deck {
-        val deck = Deck("deck-" + UUID.randomUUID(), name.trim(), format, null, emptyList(), emptyList())
+    fun create(name: String, format: DeckFormat, status: DeckStatus): Deck {
+        val deck = Deck("deck-" + UUID.randomUUID(), name.trim(), format, null, emptyList(), emptyList(), status)
         deckList += deck
         save()
         return deck

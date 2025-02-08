@@ -115,4 +115,15 @@ data class Deck(
     val cover: Card?,
     val colors: List<MtgColor>,
     val cards: List<DeckCard>,
+    val status: DeckStatus? = null,
 )
+
+/**
+ * Built = sleeved up and sitting in a deck box (the cards are physically in it).
+ * Dream = a list I want to build someday, cards are probably still in binders or not owned.
+ * Null for old saved decks, treated as built.
+ */
+enum class DeckStatus(val label: String) {
+    Built("Built"),
+    Dream("Dream deck"),
+}
