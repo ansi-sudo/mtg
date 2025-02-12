@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -78,6 +79,12 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         ColorIdentity(deck.colors, Modifier.padding(top = 6.dp))
+                        if (deck.status == DeckStatus.Dream && total > 0) {
+                            LinearProgressIndicator(
+                                progress = { DeckStore.ownedCount(deck).toFloat() / total },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            )
+                        }
                     }
                 }
             }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,6 +32,8 @@ import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.DeckLegality
+import com.example.mtg.data.model.DeckStatus
+import com.example.mtg.ui.components.formatPrice
 import com.example.mtg.data.model.legality
 import com.example.mtg.ui.components.ManaCost
 
@@ -77,11 +80,24 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val owned = DeckStore.ownedCount(deck)
                 Text(
-                    "You own ${DeckStore.ownedCount(deck)} of $total",
+                    "You own $owned of $total",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
+                if (deck.status == DeckStatus.Dream && total > 0) {
+                    LinearProgressIndicator(
+                        progress = { owned.toFloat() / total },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    )
+                    Text(
+                        if (owned >= total) "You have everything, time to build it!"
+                        else "About ${formatPrice(DeckStore.missingCost(deck))} to finish",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 ManaCurve(deck.cards)
             }
             sections.forEach { (section, cards) ->

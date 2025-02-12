@@ -64,6 +64,11 @@ object DeckStore {
 
     fun ownedCount(deck: Deck): Int = deck.cards.sumOf { minOf(it.quantity, owned(it)) }
 
+    /** What the missing copies would cost at the cheapest known price (the deck's printing). */
+    fun missingCost(deck: Deck): Double = deck.cards.sumOf { dc ->
+        (dc.quantity - owned(dc)).coerceAtLeast(0) * (dc.card.priceEur ?: 0.0)
+    }
+
     private fun save() = LocalStore.saveDecks(deckList)
 
     private fun sampleDeck() = Deck(
