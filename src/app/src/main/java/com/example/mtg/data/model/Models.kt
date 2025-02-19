@@ -58,6 +58,7 @@ data class Card(
     val legalities: Map<DeckFormat, Legality> = emptyMap(),
     /** Image of the back face for double-faced cards (transform, MDFC); null for normal cards. */
     val imageBack: String? = null,
+    val cardmarketUrl: String? = null,
 ) {
     /**
      * Mana value (CMC): numbers count as their value, each colored/colorless symbol as 1,

@@ -166,6 +166,7 @@ class ScryfallClient {
                     }
                 }.toMap(),
                 imageBack = backImages?.stringOrNull("normal"),
+                cardmarketUrl = json.optJSONObject("purchase_uris")?.stringOrNull("cardmarket"),
             )
         }
 

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
@@ -49,6 +50,7 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     if (toDeck) ToDeckSheet(card, onDismiss = { toDeck = false })
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     if (adding) AddToCollectionSheet(
         card = card,
         onDismiss = { adding = false },
@@ -93,7 +95,12 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
             DetailLine("Artist", card.artist)
             DetailLine("Price", formatPriceOrDash(card.priceEur))
             card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
-            OutlinedButton(onClick = { toDeck = true }) { Text("Add to deck") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { toDeck = true }) { Text("Add to deck") }
+                card.cardmarketUrl?.let { url ->
+                    OutlinedButton(onClick = { uriHandler.openUri(url) }) { Text("Cardmarket") }
+                }
+            }
             WhereItIs(card)
             Spacer(Modifier.height(88.dp)) // room for the fab
         }
