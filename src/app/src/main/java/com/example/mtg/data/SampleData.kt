@@ -8,8 +8,6 @@ import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.OwnedCopy
 import com.example.mtg.data.model.Rarity
 
-// Hardcoded cards so there's something to look at until Scryfall is hooked up.
-// Prices are roughly what Cardmarket showed in March 2024.
 object SampleData {
     private fun card(
         id: String, name: String, type: String, cost: String, colors: List<MtgColor>, rarity: Rarity,

@@ -170,7 +170,6 @@ class ScryfallClient {
             )
         }
 
-        // optString returns "null" for JSON null, so check isNull first
         private fun JSONObject.stringOrNull(key: String): String? =
             if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 

@@ -99,7 +99,6 @@ object CollectionStore {
     ) {
         if (quantity <= 0) return
         CardCache.remember(card)
-        // same printing + place + finish + condition = same stack, just bump the count
         val i = copyList.indexOfFirst {
             it.card.id == card.id && it.containerId == containerId && it.finish == finish &&
                 it.condition == condition && it.language == language
