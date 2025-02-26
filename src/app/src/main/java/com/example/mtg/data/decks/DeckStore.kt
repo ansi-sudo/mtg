@@ -1,6 +1,9 @@
 package com.example.mtg.data.decks
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.LocalStore
@@ -22,6 +25,9 @@ object DeckStore {
 
     val decks: List<Deck> get() = deckList
 
+    /** Tab on the decks page. Lives here so a newly created dream deck is on screen when you come back. */
+    var shownStatus by mutableStateOf(DeckStatus.Built)
+
     fun load() {
         deckList.clear()
         deckList += LocalStore.loadDecks() ?: listOf(sampleDeck())
@@ -33,6 +39,7 @@ object DeckStore {
     fun create(name: String, format: DeckFormat, status: DeckStatus): Deck {
         val deck = Deck("deck-" + UUID.randomUUID(), name.trim(), format, null, emptyList(), emptyList(), status)
         deckList += deck
+        shownStatus = status
         save()
         return deck
     }

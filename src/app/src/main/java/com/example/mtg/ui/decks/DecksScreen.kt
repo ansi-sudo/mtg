@@ -21,10 +21,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,8 +36,8 @@ import com.example.mtg.ui.components.ColorIdentity
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val shown = DeckStore.decks.filter { (it.status ?: DeckStatus.Built) == DeckStatus.entries[tab] }
+    val tab = DeckStore.shownStatus.ordinal
+    val shown = DeckStore.decks.filter { (it.status ?: DeckStatus.Built) == DeckStore.shownStatus }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
@@ -50,7 +46,7 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
         item {
             PrimaryTabRow(selectedTabIndex = tab, modifier = Modifier.padding(bottom = 16.dp)) {
                 DeckStatus.entries.forEachIndexed { i, s ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(if (s == DeckStatus.Built) "Built" else "Dream decks") })
+                    Tab(selected = tab == i, onClick = { DeckStore.shownStatus = s }, text = { Text(if (s == DeckStatus.Built) "Built" else "Dream decks") })
                 }
             }
         }
