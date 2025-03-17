@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -24,7 +26,11 @@ fun ThemeMode.isDark(): Boolean = when (this) {
 /**
  * Wallpaper colors (Material You) or one of the mana palettes, light or dark.
  * [dynamicColor] = false (previews) uses the Island palette.
+ *
+ * Uses the M3 Expressive theme (alpha!): springy motion scheme, the new shapes and components.
+ * If an alpha update breaks things, MaterialTheme still works as a fallback.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MTGTheme(
     palette: ThemePalette = ThemeSettings.palette,
@@ -40,8 +46,9 @@ fun MTGTheme(
         seededColorScheme(effective, darkTheme)
     }
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme.animated(),
+        motionScheme = MotionScheme.expressive(),
         typography = Typography,
         content = content
     )
