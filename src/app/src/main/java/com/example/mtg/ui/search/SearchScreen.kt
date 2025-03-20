@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +30,7 @@ import com.example.mtg.ui.components.CardGrid
 import com.example.mtg.ui.components.CardGridItem
 import com.example.mtg.ui.components.formatPriceOrDash
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel = viewModel()) {
     val gridState = rememberLazyGridState()
@@ -50,7 +52,7 @@ fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel
         )
         when {
             viewModel.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                LoadingIndicator()
             }
             viewModel.error != null -> Text(
                 "Couldn't search: ${viewModel.error}",

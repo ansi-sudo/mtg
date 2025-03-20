@@ -15,9 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -33,7 +34,7 @@ import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.ColorIdentity
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
     val tab = DeckStore.shownStatus.ordinal
@@ -76,7 +77,7 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
                         )
                         ColorIdentity(deck.colors, Modifier.padding(top = 6.dp))
                         if (deck.status == DeckStatus.Dream && total > 0) {
-                            LinearProgressIndicator(
+                            LinearWavyProgressIndicator(
                                 progress = { DeckStore.ownedCount(deck).toFloat() / total },
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             )
