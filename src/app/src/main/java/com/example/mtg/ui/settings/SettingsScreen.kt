@@ -17,14 +17,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -63,19 +66,40 @@ fun SettingsScreen(onBack: () -> Unit) {
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         ) {
             Label("Mode")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEachIndexed { i, mode ->
-                    SegmentedButton(
-                        selected = ThemeSettings.mode == mode,
-                        onClick = { ThemeSettings.chooseMode(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                        label = { Text(mode.label) },
-                    )
-                }
-            }
+            ModeButtons(ThemeSettings.mode, ThemeSettings::chooseMode)
             Label("Colors")
             PaletteGrid(ThemeSettings.palette, dark, ThemeSettings::choosePalette)
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+// connected button group, the expressive replacement for segmented buttons
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ModeButtons(mode: ThemeMode, onChange: (ThemeMode) -> Unit) {
+    val options = listOf(
+        ThemeMode.System to R.drawable.ic_brightness_auto,
+        ThemeMode.Light to R.drawable.ic_light_mode,
+        ThemeMode.Dark to R.drawable.ic_dark_mode,
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        options.forEachIndexed { i, (m, icon) ->
+            val checked = mode == m
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { onChange(m) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+            ) {
+                Icon(painterResource(if (checked) R.drawable.ic_check else icon), null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(m.label, maxLines = 1)
+            }
         }
     }
 }
