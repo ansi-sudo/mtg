@@ -1,7 +1,17 @@
 package com.example.mtg.ui.decks
 
 import com.example.mtg.R
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
+import com.example.mtg.data.model.DeckLegality
+import com.example.mtg.data.model.legality
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -67,7 +77,10 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
                     .clickable { onDeckClick(deck) }
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    deck.cover?.let { CardImage(it, Modifier.height(88.dp)) }
+                    Box {
+                        deck.cover?.let { CardImage(it, Modifier.height(88.dp)) }
+                        LegalityBadge(deck, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp))
+                    }
                     Column(Modifier.padding(start = 16.dp).weight(1f)) {
                         Text(deck.name, style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -93,5 +106,31 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
         text = { Text("New deck") },
         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
     )
+    }
+}
+
+/** Small badge on the cover: a cookie with a check when the deck is legal in its format, red X when not. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LegalityBadge(deck: Deck, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    val legal = when (deck.legality()) {
+        DeckLegality.Unknown -> return
+        DeckLegality.Legal -> true
+        is DeckLegality.NotLegal -> false
+    }
+    val shape = if (legal) MaterialShapes.Cookie9Sided.toShape() else CircleShape
+    Box(
+        modifier
+            .size(size)
+            .clip(shape)
+            .background(if (legal) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(if (legal) R.drawable.ic_check else R.drawable.ic_close),
+            contentDescription = if (legal) "Legal" else "Not legal",
+            tint = if (legal) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
+            modifier = Modifier.size(size * 0.62f),
+        )
     }
 }
