@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +49,9 @@ import kotlinx.coroutines.launch
 fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var toDeck by remember { mutableStateOf(false) }
+    var viewingArt by remember { mutableStateOf(false) }
+    val art = card.imageArtCrop
+    if (viewingArt && art != null) ArtViewer(art, card.name, "Illustrated by ${card.artist}", onDismiss = { viewingArt = false })
     if (toDeck) ToDeckSheet(card, onDismiss = { toDeck = false })
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -97,6 +102,13 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
             card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { toDeck = true }) { Text("Add to deck") }
+                if (art != null) {
+                    OutlinedButton(onClick = { viewingArt = true }) {
+                        Icon(painterResource(R.drawable.ic_open_in_full), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Art")
+                    }
+                }
                 card.cardmarketUrl?.let { url ->
                     OutlinedButton(onClick = { uriHandler.openUri(url) }) { Text("Cardmarket") }
                 }
