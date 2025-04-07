@@ -23,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,9 @@ import com.example.mtg.R
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
+import com.example.mtg.data.scryfall.ArtLookup
+import com.example.mtg.data.scryfall.ArtRelease
+import java.io.IOException
 import com.example.mtg.ui.components.FlippableCardImage
 import com.example.mtg.ui.components.ManaCost
 import com.example.mtg.ui.components.formatPrice
@@ -50,8 +54,22 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var toDeck by remember { mutableStateOf(false) }
     var viewingArt by remember { mutableStateOf(false) }
-    val art = card.imageArtCrop
-    if (viewingArt && art != null) ArtViewer(art, card.name, "Illustrated by ${card.artist}", onDismiss = { viewingArt = false })
+    var art by remember { mutableStateOf<ArtRelease?>(null) }
+    LaunchedEffect(card.id) {
+        art = try {
+            ArtLookup.find(card)
+        } catch (e: IOException) {
+            null
+        }
+    }
+    art?.let { a ->
+        if (viewingArt) ArtViewer(
+            a.imageUrl,
+            card.name,
+            "${a.setName} #${a.collectorNumber} · ${a.artist ?: card.artist}",
+            onDismiss = { viewingArt = false },
+        )
+    }
     if (toDeck) ToDeckSheet(card, onDismiss = { toDeck = false })
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -103,6 +121,7 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { toDeck = true }) { Text("Add to deck") }
                 if (art != null) {
+                    // only shown when an Art Series card exists
                     OutlinedButton(onClick = { viewingArt = true }) {
                         Icon(painterResource(R.drawable.ic_open_in_full), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

@@ -57,6 +57,42 @@ class ScryfallClient {
 
     suspend fun cardById(id: String): Card? = getJson("$API/cards/${enc(id)}")?.let(::parseCard)
 
+    /**
+     * Art Series card showing the same illustration as this printing, if one was released.
+     * Matched by illustration_id, so a reprint with new art doesn't get the old art card.
+     */
+    suspend fun artSeriesOf(name: String, setCode: String, collectorNumber: String): ArtRelease? {
+        val printing = getJson("$API/cards/${enc(setCode.lowercase())}/${enc(collectorNumber)}") ?: return null
+        val arts = buildSet {
+            printing.stringOrNull("illustration_id")?.let(::add)
+            printing.optJSONArray("card_faces")?.let { faces ->
+                for (i in 0 until faces.length()) faces.optJSONObject(i)?.stringOrNull("illustration_id")?.let(::add)
+            }
+        }
+        if (arts.isEmpty()) return null
+        val query = enc("!\"$name\" layout:art_series")
+        val json = getJson("$API/cards/search?q=$query&unique=prints&include_extras=true&order=released&dir=desc")
+            ?: return null
+        val data = json.optJSONArray("data") ?: return null
+        for (i in 0 until data.length()) {
+            val card = data.getJSONObject(i)
+            // art cards are double faced: two different arts, one per face
+            val faces = card.optJSONArray("card_faces") ?: continue
+            for (f in 0 until faces.length()) {
+                val face = faces.optJSONObject(f) ?: continue
+                if (face.stringOrNull("name") != name || face.stringOrNull("illustration_id") !in arts) continue
+                val image = face.optJSONObject("image_uris")?.stringOrNull("large") ?: continue
+                return ArtRelease(
+                    imageUrl = image,
+                    setName = card.optString("set_name"),
+                    collectorNumber = card.optString("collector_number"),
+                    artist = face.stringOrNull("artist") ?: card.stringOrNull("artist"),
+                )
+            }
+        }
+        return null
+    }
+
     private suspend fun get(url: String): ScryfallCard? = getJson(url)?.let(::parseScanned)
 
     private suspend fun getJson(url: String): JSONObject? = withContext(Dispatchers.IO) {
