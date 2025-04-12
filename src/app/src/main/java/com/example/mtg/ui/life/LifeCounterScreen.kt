@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -105,6 +104,8 @@ fun LifeCounterScreen() {
         onDispose { view.keepScreenOn = false }
     }
     var showSettings by remember { mutableStateOf(false) }
+    var radialOpen by remember { mutableStateOf(false) }
+    var hovered by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<LifePlayer?>(null) }
     editing?.let { player ->
         PlayerDialog(
@@ -134,17 +135,20 @@ fun LifeCounterScreen() {
                 }
             }
         }
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledIconButton(
-                enabled = LifeGameStore.canUndo,
-                onClick = LifeGameStore::undo,
-                modifier = Modifier.size(56.dp),
-            ) { Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo") }
-            FilledIconButton(
-                onClick = { showSettings = true },
-                modifier = Modifier.size(56.dp),
-            ) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Game settings") }
-        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        CentreButtonWithRadial(
+            open = radialOpen,
+            hovered = hovered,
+            actions = listOf(
+                RadialAction("Undo", R.drawable.ic_undo) { LifeGameStore.undo() },
+                RadialAction("Restart", R.drawable.ic_rotate_right) { LifeGameStore.update { it.restart() } },
+                RadialAction("New game", R.drawable.ic_settings) { showSettings = true },
+            ),
+            onOpenChange = { radialOpen = it },
+            onHover = { hovered = it },
+            onMenu = { showSettings = true },
+        )
     }
 
     if (showSettings) GameDialog(
