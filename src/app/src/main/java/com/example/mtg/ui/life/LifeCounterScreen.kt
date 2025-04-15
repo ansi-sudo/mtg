@@ -55,11 +55,6 @@ import kotlinx.coroutines.launch
  * the short top edge. Players go round the table clockwise. Settings button in the middle.
  */
 
-val PlayerColors = listOf(
-    Color(0xFF7C4DFF), Color(0xFFFF7043), Color(0xFF26A69A), Color(0xFFEC407A),
-    Color(0xFF42A5F5), Color(0xFF9CCC65),
-)
-
 internal data class Seat(val player: Int, val rotation: Int)
 
 // rows top to bottom; rotation = which way the panel faces (0 = normal, 180 = upside down)
@@ -69,29 +64,6 @@ internal fun seating(count: Int): List<List<Seat>> {
     val rows = (count - top) / 2
     val sides = (0 until rows).map { r -> listOf(Seat(count - 1 - r, 90), Seat(top + r, 270)) }
     return if (top == 1) listOf(listOf(Seat(0, 180))) + sides else sides
-}
-
-// Like Modifier.rotate, but for 90/270 the child is measured with width and height swapped,
-// so the text inside lays out for the rotated panel instead of being squashed.
-fun Modifier.rotateLayout(degrees: Int): Modifier = when (degrees.mod(360)) {
-    0 -> this
-    90, 270 -> this.layout { measurable, constraints ->
-        val placeable = measurable.measure(
-            Constraints(
-                minWidth = constraints.minHeight, maxWidth = constraints.maxHeight,
-                minHeight = constraints.minWidth, maxHeight = constraints.maxWidth,
-            )
-        )
-        layout(placeable.height, placeable.width) {
-            placeable.placeWithLayer((placeable.height - placeable.width) / 2, (placeable.width - placeable.height) / 2) {
-                rotationZ = degrees.toFloat()
-            }
-        }
-    }
-    else -> this.layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0) { rotationZ = degrees.toFloat() } }
-    }
 }
 
 @Composable
@@ -181,99 +153,6 @@ private fun GameDialog(game: LifeGame, onDismiss: () -> Unit, onStart: (Int, Int
             }
         },
         confirmButton = { TextButton(onClick = { onStart(players, life) }) { Text("Start") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun PlayerPanel(
-    player: LifePlayer,
-    onChange: (Int, Int) -> Unit,
-    rotation: Int,
-    onEdit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val out = player.outReason != null
-    Box(
-        modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (out) Color.DarkGray else PlayerColors[player.color % PlayerColors.size]),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.fillMaxSize().rotateLayout(rotation), contentAlignment = Alignment.Center) {
-            Row(Modifier.fillMaxSize()) {
-                RepeatArea(onStep = { onChange(player.id, -1) }, Modifier.weight(1f).fillMaxHeight())
-                RepeatArea(onStep = { onChange(player.id, 1) }, Modifier.weight(1f).fillMaxHeight())
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    player.name,
-                    color = Color.White.copy(alpha = 0.8f),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.clickable(onClick = onEdit).padding(8.dp),
-                )
-                Text(
-                    player.life.toString(),
-                    fontSize = 88.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            }
-        }
-    }
-}
-
-// Tap = one step. Hold = repeat, first slowly then faster.
-@Composable
-private fun RepeatArea(onStep: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.pointerInput(Unit) {
-            coroutineScope {
-                detectTapGestures(onPress = {
-                    onStep()
-                    val repeat = launch {
-                        delay(450)
-                        var interval = 180L
-                        while (true) {
-                            onStep()
-                            delay(interval)
-                            interval = (interval * 0.85).toLong().coerceAtLeast(60)
-                        }
-                    }
-                    tryAwaitRelease()
-                    repeat.cancel()
-                })
-            }
-        }
-    )
-}
-
-@Composable
-private fun PlayerDialog(player: LifePlayer, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
-    var name by remember { mutableStateOf(player.name) }
-    var color by remember { mutableIntStateOf(player.color) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Player") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") })
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlayerColors.forEachIndexed { i, c ->
-                        Box(
-                            Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .then(if (i == color) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                .clickable { color = i }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(name, color) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
