@@ -75,7 +75,7 @@ fun Modifier.sharedCardElement(key: String): Modifier {
     val animatedScope = LocalNavAnimatedVisibilityScope.current ?: return this
     return with(sharedScope) {
         this@sharedCardElement.sharedElement(
-            state = rememberSharedContentState(key),
+            sharedContentState = rememberSharedContentState(key),
             animatedVisibilityScope = animatedScope,
         )
     }
