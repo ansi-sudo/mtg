@@ -44,10 +44,11 @@ import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 import com.example.mtg.ui.settings.SettingsScreen
+import com.example.mtg.ui.user.UserScreen
 
 /*
  * Navigation:
- *   bottom bar with the main tabs (collection, search, decks, more)
+ *   bottom bar with the main tabs (collection, search, decks, user)
  *   each tab keeps its own back stack (saveState/restoreState)
  * Scan will probably be a big button in the middle later.
  */
@@ -58,7 +59,7 @@ private val tabs = listOf(
     Tab("collection", "Collection", R.drawable.ic_playing_cards, R.drawable.ic_playing_cards_filled),
     Tab("search", "Search", R.drawable.ic_search, R.drawable.ic_search_filled),
     Tab("decks", "Decks", R.drawable.ic_style, R.drawable.ic_style_filled),
-    Tab("more", "More", R.drawable.ic_person, R.drawable.ic_person_filled),
+    Tab("more", "User", R.drawable.ic_person, R.drawable.ic_person_filled),
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -134,13 +135,11 @@ fun AppNavigation() {
                         )
                     }
                     composable("more") {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Button(onClick = { navController.navigate("life") }) { Text("Life counter") }
-                                Button(onClick = { navController.navigate("scan") }) { Text("Scanner (test)") }
-                                Button(onClick = { navController.navigate("settings") }) { Text("Settings") }
-                            }
-                        }
+                        UserScreen(
+                            onLifeClick = { navController.navigate("life") },
+                            onScanClick = { navController.navigate("scan") },
+                            onSettingsClick = { navController.navigate("settings") },
+                        )
                     }
                     composable("life") { LifeCounterScreen() }
                     composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }) }
