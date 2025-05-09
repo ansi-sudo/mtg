@@ -44,6 +44,8 @@ import com.example.mtg.R
 import com.example.mtg.data.settings.ThemeMode
 import com.example.mtg.data.settings.ThemePalette
 import com.example.mtg.data.settings.ThemeSettings
+import com.example.mtg.ui.components.SubPage
+import com.example.mtg.ui.components.SubPageSection
 import com.example.mtg.ui.components.ManaSymbol
 import com.example.mtg.ui.theme.isDark
 import com.example.mtg.ui.theme.seededColorScheme
@@ -52,25 +54,11 @@ import com.example.mtg.ui.theme.seededColorScheme
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val dark = ThemeSettings.mode.isDark()
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                },
-            )
-        }
-    ) { padding ->
-        Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        ) {
-            Label("Mode")
-            ModeButtons(ThemeSettings.mode, ThemeSettings::chooseMode)
-            Label("Colors")
-            PaletteGrid(ThemeSettings.palette, dark, ThemeSettings::choosePalette)
-            Spacer(Modifier.height(24.dp))
-        }
+    SubPage("Settings", onBack) {
+        SubPageSection("Mode")
+        ModeButtons(ThemeSettings.mode, ThemeSettings::chooseMode)
+        SubPageSection("Colors")
+        PaletteGrid(ThemeSettings.palette, dark, ThemeSettings::choosePalette)
     }
 }
 
@@ -104,15 +92,6 @@ private fun ModeButtons(mode: ThemeMode, onChange: (ThemeMode) -> Unit) {
     }
 }
 
-@Composable
-private fun Label(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
-    )
-}
 
 private fun manaOf(palette: ThemePalette): String? = when (palette) {
     ThemePalette.Dynamic -> null
