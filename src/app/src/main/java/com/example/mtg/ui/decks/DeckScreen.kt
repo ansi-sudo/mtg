@@ -76,11 +76,21 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                     DeckLegality.Unknown -> "Legality unknown"
                     is DeckLegality.NotLegal -> "Not legal (${l.problemCount} problems)"
                 }
-                Text(
-                    "${deck.format.label} · $total cards · $legal",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row {
+                    Text(
+                        "${deck.format.label} · $total cards · ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LegalityInfo(deck) {
+                        Text(
+                            legal,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.dottedUnderline(MaterialTheme.colorScheme.onSurfaceVariant),
+                        )
+                    }
+                }
                 val owned = DeckStore.ownedCount(deck)
                 Text(
                     "You own $owned of $total",
