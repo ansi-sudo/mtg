@@ -87,12 +87,16 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
                     detectTransformGestures { _, panChange, zoomChange, _ ->
                         val z = (zoom.value * zoomChange).coerceIn(1f, 5f)
                         scope.launch { zoom.snapTo(z) }
-                        val maxX = size.width * (z - 1f) / 2f
-                        val maxY = size.height * (z - 1f) / 2f
-                        pan = Offset(
-                            (pan.x + panChange.x).coerceIn(-maxX, maxX),
-                            (pan.y + panChange.y).coerceIn(-maxY, maxY),
-                        )
+                        if (z > 1.01f) {
+                            val maxX = size.width * (z - 1f) / 2f
+                            val maxY = size.height * (z - 1f) / 2f
+                            pan = Offset(
+                                (pan.x + panChange.x).coerceIn(-maxX, maxX),
+                                (pan.y + panChange.y).coerceIn(-maxY, maxY),
+                            )
+                        } else {
+                            pan = Offset.Zero
+                        }
                     }
                 },
             contentAlignment = Alignment.Center,
