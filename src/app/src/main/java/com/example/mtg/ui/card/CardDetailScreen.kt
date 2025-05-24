@@ -31,7 +31,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.content.Intent
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import com.example.mtg.ui.components.ActionChevron
+import com.example.mtg.ui.components.ActionSheet
+import com.example.mtg.ui.components.ActionSheetHeader
+import com.example.mtg.ui.components.ActionSheetRow
+import com.example.mtg.ui.components.CardImage
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.mtg.R
@@ -74,6 +83,21 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    if (menu) CardActionsSheet(
+        card = card,
+        onDismiss = { menu = false },
+        onAddToDeck = { menu = false; toDeck = true },
+        onCardmarket = card.cardmarketUrl?.let { url -> { menu = false; uriHandler.openUri(url) } },
+        onShare = {
+            menu = false
+            val text = "${card.name} (${card.setCode.uppercase()}) https://scryfall.com/card/${card.setCode}/${card.collectorNumber}"
+            context.startActivity(
+                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
+            )
+        },
+    )
     if (adding) AddToCollectionSheet(
         card = card,
         onDismiss = { adding = false },
@@ -97,6 +121,9 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
                 },
+                actions = {
+                    IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More") }
+                },
             )
         }
     ) { padding ->
@@ -118,23 +145,39 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
             DetailLine("Artist", card.artist)
             DetailLine("Price", formatPriceOrDash(card.priceEur))
             card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { toDeck = true }) { Text("Add to deck") }
-                if (art != null) {
-                    // only shown when an Art Series card exists
-                    OutlinedButton(onClick = { viewingArt = true }) {
-                        Icon(painterResource(R.drawable.ic_open_in_full), null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Art")
-                    }
-                }
-                card.cardmarketUrl?.let { url ->
-                    OutlinedButton(onClick = { uriHandler.openUri(url) }) { Text("Cardmarket") }
+            if (art != null) {
+                // only shown when an Art Series card exists
+                OutlinedButton(onClick = { viewingArt = true }) {
+                    Icon(painterResource(R.drawable.ic_open_in_full), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("View art")
                 }
             }
             WhereItIs(card)
             Spacer(Modifier.height(88.dp)) // room for the fab
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CardActionsSheet(
+    card: Card,
+    onDismiss: () -> Unit,
+    onAddToDeck: () -> Unit,
+    onCardmarket: (() -> Unit)?,
+    onShare: () -> Unit,
+) {
+    val count = if (onCardmarket != null) 3 else 2
+    ActionSheet(onDismiss) {
+        ActionSheetHeader(card.name, "${card.setName} · #${card.collectorNumber} · ${card.rarity.label}") { m ->
+            CardImage(card, m)
+        }
+        ActionSheetRow(0, count, "Add to deck", null, R.drawable.ic_playing_cards, MaterialShapes.Cookie9Sided, onAddToDeck, trailing = { ActionChevron() })
+        if (onCardmarket != null) {
+            ActionSheetRow(1, count, "Cardmarket", card.priceEur?.let { "From ${formatPrice(it)}" }, R.drawable.ic_open_in_new, MaterialShapes.Clover4Leaf, onCardmarket)
+        }
+        ActionSheetRow(count - 1, count, "Share", null, R.drawable.ic_share, MaterialShapes.Pill, onShare)
     }
 }
 
