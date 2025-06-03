@@ -10,6 +10,7 @@ import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.LocalStore
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.life.LifeGameStore
+import com.example.mtg.data.tags.DeckTags
 import com.example.mtg.data.scryfall.ScryfallClient
 import com.example.mtg.data.settings.ThemeSettings
 import okhttp3.OkHttpClient
@@ -21,6 +22,7 @@ class MtgApplication : Application(), SingletonImageLoader.Factory {
         LocalStore.init(this)
         ThemeSettings.init(this)
         LifeGameStore.init(this)
+        DeckTags.init(this)
         CollectionStore.load()
         DeckStore.load()
     }

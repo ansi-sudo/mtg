@@ -2,7 +2,24 @@ package com.example.mtg.ui.decks
 
 import com.example.mtg.R
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.mtg.data.tags.DeckTags
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +66,8 @@ import com.example.mtg.ui.components.ColorIdentity
 fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
     val tab = DeckStore.shownStatus.ordinal
     val shown = DeckStore.decks.filter { (it.status ?: DeckStatus.Built) == DeckStore.shownStatus }
+    var editingTags by remember { mutableStateOf<Deck?>(null) }
+    editingTags?.let { TagEditorSheet(it, onDismiss = { editingTags = null }) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
@@ -74,7 +93,7 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
-                    .clickable { onDeckClick(deck) }
+                    .combinedClickable(onClick = { onDeckClick(deck) }, onLongClick = { editingTags = deck }, onLongClickLabel = "Edit tags")
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box {
@@ -89,6 +108,17 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         ColorIdentity(deck.colors, Modifier.padding(top = 6.dp))
+                        val tags = DeckTags.of(deck.id)
+                        if (tags.isNotEmpty()) {
+                            Text(
+                                tags.joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                         if (deck.status == DeckStatus.Dream && total > 0) {
                             LinearWavyProgressIndicator(
                                 progress = { DeckStore.ownedCount(deck).toFloat() / total },
@@ -133,4 +163,64 @@ private fun LegalityBadge(deck: Deck, modifier: Modifier = Modifier, size: Dp = 
             modifier = Modifier.size(size * 0.62f),
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TagEditorSheet(deck: Deck, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
+            Text("Tags", style = MaterialTheme.typography.titleLarge)
+            Text(deck.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TagEditor(
+                current = DeckTags.of(deck.id),
+                onAdd = { DeckTags.add(deck.id, it) },
+                onRemove = { DeckTags.remove(deck.id, it) },
+            )
+        }
+    }
+}
+
+// chips for the current tags (tap = remove) + a field to add one
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TagEditor(current: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+    var input by remember { mutableStateOf("") }
+    fun addInput() {
+        if (input.isNotBlank()) onAdd(input.trim())
+        input = ""
+    }
+
+    if (current.isNotEmpty()) {
+        FlowRow(
+            Modifier.padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            current.forEach { tag ->
+                InputChip(
+                    selected = true,
+                    onClick = { onRemove(tag) },
+                    label = { Text(tag) },
+                    trailingIcon = {
+                        Icon(painterResource(R.drawable.ic_close), "Remove $tag", Modifier.size(18.dp))
+                    },
+                )
+            }
+        }
+    }
+
+    OutlinedTextField(
+        value = input,
+        onValueChange = { input = it.take(30) },
+        label = { Text("New tag") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { addInput() }),
+        trailingIcon = {
+            IconButton(onClick = { addInput() }, enabled = input.isNotBlank()) {
+                Icon(painterResource(R.drawable.ic_add), "Add tag")
+            }
+        },
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+    )
 }
