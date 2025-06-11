@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,7 +68,11 @@ import com.example.mtg.ui.components.ColorIdentity
 @Composable
 fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
     val tab = DeckStore.shownStatus.ordinal
-    val shown = DeckStore.decks.filter { (it.status ?: DeckStatus.Built) == DeckStore.shownStatus }
+    var tagFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val inTab = DeckStore.decks.filter { (it.status ?: DeckStatus.Built) == DeckStore.shownStatus }
+    val allTags = inTab.flatMap { DeckTags.of(it.id) }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+    if (tagFilter != null && allTags.none { it.equals(tagFilter, ignoreCase = true) }) tagFilter = null
+    val shown = inTab.filter { deck -> tagFilter == null || DeckTags.of(deck.id).any { it.equals(tagFilter, ignoreCase = true) } }
     var editingTags by remember { mutableStateOf<Deck?>(null) }
     editingTags?.let { TagEditorSheet(it, onDismiss = { editingTags = null }) }
     Box(Modifier.fillMaxSize()) {
@@ -77,6 +84,14 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
             PrimaryTabRow(selectedTabIndex = tab, modifier = Modifier.padding(bottom = 16.dp)) {
                 DeckStatus.entries.forEachIndexed { i, s ->
                     Tab(selected = tab == i, onClick = { DeckStore.shownStatus = s }, text = { Text(if (s == DeckStatus.Built) "Built" else "Dream decks") })
+                }
+            }
+        }
+        if (allTags.isNotEmpty()) item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                items(allTags) { tag ->
+                    val selected = tag.equals(tagFilter, ignoreCase = true)
+                    FilterChip(selected = selected, onClick = { tagFilter = if (selected) null else tag }, label = { Text(tag) })
                 }
             }
         }
