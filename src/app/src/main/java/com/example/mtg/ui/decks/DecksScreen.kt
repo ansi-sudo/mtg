@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
@@ -184,7 +185,7 @@ private fun LegalityBadge(deck: Deck, modifier: Modifier = Modifier, size: Dp = 
 @Composable
 internal fun TagEditorSheet(deck: Deck, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
+        Column(Modifier.imePadding().padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
             Text("Tags", style = MaterialTheme.typography.titleLarge)
             Text(deck.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TagEditor(
