@@ -44,15 +44,8 @@ fun CollectionScreen(
     onContainerClick: (CardContainer) -> Unit,
     onCardClick: (Card, String) -> Unit,
     modifier: Modifier = Modifier,
+    onNewPlace: () -> Unit = {},
 ) {
-    var creating by remember { mutableStateOf(false) }
-    if (creating) NewContainerDialog(
-        onDismiss = { creating = false },
-        onCreate = { name, type ->
-            creating = false
-            CollectionStore.createContainer(name, type)
-        },
-    )
     Box(modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
@@ -92,7 +85,7 @@ fun CollectionScreen(
         }
     }
     FloatingActionButton(
-        onClick = { creating = true },
+        onClick = onNewPlace,
         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
     ) { Icon(painterResource(R.drawable.ic_add), contentDescription = "New place") }
     }

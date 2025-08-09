@@ -33,7 +33,9 @@ import com.example.mtg.data.CardCache
 import com.example.mtg.data.model.Card
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.scanner.ScannerScreen
+import com.example.mtg.data.CollectionStore
 import com.example.mtg.ui.collection.CollectionScreen
+import com.example.mtg.ui.collection.NewPlaceScreen
 import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
 import com.example.mtg.ui.components.LocalSharedTransitionScope
 import com.example.mtg.ui.collection.ContainerScreen
@@ -68,7 +70,7 @@ fun AppNavigation() {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     // life counter takes the whole screen, no bottom bar
-    val showBar = backStack?.destination?.route != "life"
+    val showBar = backStack?.destination?.route !in setOf("life", "new-place")
     Scaffold(
         bottomBar = {
             if (showBar) NavigationBar {
@@ -99,8 +101,18 @@ fun AppNavigation() {
                             CollectionScreen(
                                 onContainerClick = { navController.navigate("container/${it.id}") },
                                 onCardClick = openCard,
+                                onNewPlace = { navController.navigate("new-place") },
                             )
                         }
+                    }
+                    composable("new-place") {
+                        NewPlaceScreen(
+                            onClose = { navController.popBackStack() },
+                            onCreate = { name, type ->
+                                val place = CollectionStore.createContainer(name, type)
+                                navController.navigate("container/${place.id}") { popUpTo("collection") }
+                            },
+                        )
                     }
                     composable("container/{id}") { entry ->
                         WithNavScope {
