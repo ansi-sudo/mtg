@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.mtg.ui.theme.MTGTheme
 import com.example.mtg.data.model.ContainerType
 
 /*
@@ -203,4 +205,10 @@ private fun KindRow(kind: ContainerType, selected: Boolean, first: Boolean, last
             if (selected) Icon(painterResource(R.drawable.ic_check), null, tint = tc.accent)
         }
     }
+}
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun NewPlacePreview() {
+    MTGTheme(dynamicColor = false) { Surface { NewPlaceScreen(onClose = {}, onCreate = { _, _ -> }) } }
 }

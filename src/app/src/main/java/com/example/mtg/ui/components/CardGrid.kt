@@ -28,7 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.mtg.ui.preview.PreviewData
+import com.example.mtg.ui.theme.MTGTheme
 import com.example.mtg.R
 import com.example.mtg.data.model.Card
 
@@ -104,5 +107,19 @@ private fun CountPill(count: Int) {
             Spacer(Modifier.width(3.dp))
             Text("$count", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun CardGridPreview() {
+    MTGTheme(dynamicColor = false) {
+        CardGrid(
+            items = listOf(
+                CardGridItem(PreviewData.creature, "a", count = 1, caption = "12,50 €", foil = true),
+                CardGridItem(PreviewData.spell, "b", count = 4, caption = "0,50 €"),
+            ),
+            onClick = {},
+        )
     }
 }

@@ -12,7 +12,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Surface
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.mtg.ui.theme.MTGTheme
 import com.example.mtg.ui.components.SegmentedEntry
 import com.example.mtg.ui.components.SegmentedGroup
 
@@ -50,4 +53,10 @@ fun UserScreen(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
     }
+}
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun UserPreview() {
+    MTGTheme(dynamicColor = false) { Surface { UserScreen() } }
 }

@@ -42,7 +42,10 @@ import com.example.mtg.ui.components.ActionSheetHeader
 import com.example.mtg.ui.components.ActionSheetRow
 import com.example.mtg.ui.components.CardImage
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.mtg.ui.preview.PreviewData
+import com.example.mtg.ui.theme.MTGTheme
 import com.example.mtg.R
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
@@ -202,5 +205,13 @@ private fun WhereItIs(card: Card) {
         val place = CollectionStore.container(copy.containerId)?.name ?: "?"
         val finish = if (copy.finish == Finish.NonFoil) "" else " · ${copy.finish.label}"
         DetailLine("${copy.quantity}×", "$place · ${copy.condition.short}$finish")
+    }
+}
+
+@Preview(showBackground = true, heightDp = 1200)
+@Composable
+private fun CardDetailPreview() {
+    MTGTheme(dynamicColor = false) {
+        CardDetailScreen(card = PreviewData.creature, sharedKey = "", onBack = {})
     }
 }
