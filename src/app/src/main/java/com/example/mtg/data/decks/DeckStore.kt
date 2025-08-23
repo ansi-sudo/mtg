@@ -44,6 +44,26 @@ object DeckStore {
         return deck
     }
 
+    fun rename(id: String, name: String) = update(id) { it.copy(name = name.trim()) }
+
+    fun setStatus(id: String, status: DeckStatus) = update(id) { it.copy(status = status) }
+
+    fun delete(id: String) {
+        deckList.removeAll { it.id == id }
+        save()
+    }
+
+    private fun update(id: String, change: (Deck) -> Deck) {
+        val i = deckList.indexOfFirst { it.id == id }
+        if (i < 0) return
+        deckList[i] = change(deckList[i])
+        save()
+    }
+
+    /** Plain text list, "4 Lightning Bolt" per line, what most sites can import. */
+    fun exportText(deck: Deck): String =
+        deck.cards.joinToString("\n") { "${it.quantity} ${it.card.name}" }
+
     fun quantityIn(deckId: String, cardId: String): Int =
         deck(deckId)?.cards?.firstOrNull { it.card.id == cardId }?.quantity ?: 0
 

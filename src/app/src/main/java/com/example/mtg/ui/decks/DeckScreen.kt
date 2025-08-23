@@ -14,7 +14,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.content.Intent
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.example.mtg.data.model.Deck
+import com.example.mtg.data.tags.DeckTags
+import com.example.mtg.ui.collection.ConfirmDeleteDialog
+import com.example.mtg.ui.collection.RenameDialog
+import com.example.mtg.ui.components.ActionChevron
+import com.example.mtg.ui.components.ActionSheet
+import com.example.mtg.ui.components.ActionSheetHeader
+import com.example.mtg.ui.components.ActionSheetRow
+import com.example.mtg.ui.components.CardImage
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,12 +75,52 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
     val sections = deck.cards.groupBy { sectionOf(it.card) }
         .toList()
         .sortedBy { (section, _) -> TypeSections.indexOf(section).let { if (it < 0) 99 else it } }
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var editingTags by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    if (menu) DeckActionsSheet(
+        deck = deck,
+        onDismiss = { menu = false },
+        onRename = { menu = false; renaming = true },
+        onEditTags = { menu = false; editingTags = true },
+        onSetStatus = { menu = false; DeckStore.setStatus(deck.id, it) },
+        onShare = {
+            menu = false
+            context.startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, DeckStore.exportText(deck)),
+                    deck.name,
+                )
+            )
+        },
+        onDelete = { menu = false; deleting = true },
+    )
+    if (renaming) RenameDialog("Rename deck", deck.name, onDismiss = { renaming = false }) {
+        DeckStore.rename(deck.id, it)
+        renaming = false
+    }
+    if (editingTags) TagEditorSheet(deck, onDismiss = { editingTags = false })
+    if (deleting) ConfirmDeleteDialog(
+        title = "Delete ${deck.name}?",
+        message = "The deck list is gone for good. Your cards stay in the collection.",
+        onDismiss = { deleting = false },
+        onDelete = {
+            deleting = false
+            onBack()
+            DeckStore.delete(deck.id)
+        },
+    )
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(deck.name) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                },
+                actions = {
+                    IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More") }
                 },
             )
         }
@@ -144,6 +201,38 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DeckActionsSheet(
+    deck: Deck,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onEditTags: () -> Unit,
+    onSetStatus: (DeckStatus) -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val built = (deck.status ?: DeckStatus.Built) == DeckStatus.Built
+    val next = if (built) DeckStatus.Dream else DeckStatus.Built
+    ActionSheet(onDismiss) {
+        ActionSheetHeader(deck.name, "${deck.format.label} · ${deck.cards.sumOf { it.quantity }} cards") { m ->
+            deck.cover?.let { CardImage(it, m) }
+        }
+        ActionSheetRow(0, 4, "Rename", null, R.drawable.ic_edit, MaterialShapes.Cookie9Sided, onRename, trailing = { ActionChevron() })
+        ActionSheetRow(
+            1, 4, "Tags", DeckTags.of(deck.id).joinToString(", ").ifEmpty { null }, R.drawable.ic_label,
+            MaterialShapes.Clover4Leaf, onEditTags, trailing = { ActionChevron() },
+        )
+        ActionSheetRow(
+            2, 4, if (built) "Move to dream decks" else "Mark as built", null, R.drawable.ic_style,
+            MaterialShapes.Sunny, { onSetStatus(next) },
+        )
+        ActionSheetRow(3, 4, "Share list", null, R.drawable.ic_share, MaterialShapes.Pill, onShare)
+        Spacer(Modifier.height(12.dp))
+        ActionSheetRow(0, 1, "Delete deck", null, R.drawable.ic_delete, MaterialShapes.Cookie4Sided, onDelete, danger = true)
     }
 }
 
