@@ -82,7 +82,6 @@ object CollectionStore {
         save()
     }
 
-    // deleting a place deletes the cards in it too (no "move to" yet)
     fun deleteContainer(id: String) {
         containerList.removeAll { it.id == id }
         copyList.removeAll { it.containerId == id }

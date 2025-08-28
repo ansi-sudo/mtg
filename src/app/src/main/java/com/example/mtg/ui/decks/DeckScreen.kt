@@ -178,7 +178,8 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                     )
                 }
                 items(cards, key = { section + it.card.id }) { dc ->
-                    val missing = DeckStore.owned(dc) < dc.quantity
+                    val have = DeckStore.owned(dc)
+                    val missing = have < dc.quantity
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -194,7 +195,7 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                                 overflow = TextOverflow.Ellipsis,
                                 color = if (missing) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             )
-                            if (missing) Text("missing", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            if (missing) Text(if (have == 0) "missing" else "own $have of ${dc.quantity}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                         }
                         ManaCost(dc.card.manaCost, size = 16.dp)
                     }

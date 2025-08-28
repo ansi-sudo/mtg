@@ -55,7 +55,6 @@ data class LifeGame(
         val merged = last != null && last.playerId == event.playerId && event.at - last.at <= MERGE_WINDOW_MS
         val history = if (merged) {
             val combined = last!!.copy(delta = last.delta + event.delta, valueAfter = event.valueAfter, at = event.at)
-            // +1 then -1 = nothing happened
             if (combined.delta == 0) history.dropLast(1) else history.dropLast(1) + combined
         } else {
             history + event

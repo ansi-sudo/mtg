@@ -54,7 +54,6 @@ fun MTGTheme(
     )
 }
 
-// switching palette or light/dark fades every color instead of jumping
 @Composable
 private fun ColorScheme.animated(): ColorScheme {
     val spec = tween<Color>(durationMillis = 450)
