@@ -35,6 +35,7 @@ import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.ui.collection.CollectionScreen
+import com.example.mtg.ui.home.HomeScreen
 import com.example.mtg.ui.collection.NewPlaceScreen
 import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
 import com.example.mtg.ui.components.LocalSharedTransitionScope
@@ -50,7 +51,7 @@ import com.example.mtg.ui.user.UserScreen
 
 /*
  * Navigation:
- *   bottom bar with the main tabs (collection, search, decks, user)
+ *   bottom bar with the main tabs (home, collection, search, decks, user)
  *   each tab keeps its own back stack (saveState/restoreState)
  * Scan will probably be a big button in the middle later.
  */
@@ -58,6 +59,7 @@ import com.example.mtg.ui.user.UserScreen
 private data class Tab(val route: String, val label: String, val icon: Int, val selectedIcon: Int)
 
 private val tabs = listOf(
+    Tab("home", "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
     Tab("collection", "Collection", R.drawable.ic_playing_cards, R.drawable.ic_playing_cards_filled),
     Tab("search", "Search", R.drawable.ic_search, R.drawable.ic_search_filled),
     Tab("decks", "Decks", R.drawable.ic_style, R.drawable.ic_style_filled),
@@ -94,8 +96,23 @@ fun AppNavigation() {
     ) { padding ->
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                NavHost(navController, startDestination = "collection", modifier = Modifier.padding(padding)) {
+                NavHost(navController, startDestination = "home", modifier = Modifier.padding(padding)) {
                     val openCard: (Card, String) -> Unit = { card, key -> navController.navigate("card/${card.id}?key=$key") }
+                    composable("home") {
+                        WithNavScope {
+                            HomeScreen(
+                                onCardClick = openCard,
+                                onOpenCollection = {
+                                    navController.navigate("collection") {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onLifeCounter = { navController.navigate("life") },
+                            )
+                        }
+                    }
                     composable("collection") {
                         WithNavScope {
                             CollectionScreen(

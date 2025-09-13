@@ -1,0 +1,117 @@
+package com.example.mtg.ui.home
+
+import com.example.mtg.R
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.mtg.data.CollectionStore
+import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.Finish
+import com.example.mtg.data.model.OwnedCopy
+import com.example.mtg.ui.components.CardImage
+import com.example.mtg.ui.components.ValueSummaryCard
+import com.example.mtg.ui.components.formatPriceOrDash
+import com.example.mtg.ui.components.sharedCardElement
+
+/*
+ * Start page: what the collection is worth and what changed lately.
+ * The collection tab is now just the places.
+ */
+
+@Composable
+fun HomeScreen(
+    onCardClick: (Card, String) -> Unit,
+    onOpenCollection: () -> Unit,
+    onLifeCounter: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { HomeTopBar(onLifeCounter) }
+        item {
+            ValueSummaryCard(
+                CollectionStore.totalValue,
+                CollectionStore.valueHistory,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            )
+        }
+        if (CollectionStore.copies.isNotEmpty()) {
+            item { SectionHeader("Recently added", "See all", onOpenCollection) }
+            item { CardRow(CollectionStore.recentlyAdded.take(12), "home-recent", onCardClick) }
+            item { SectionHeader("Most valuable", "See all", onOpenCollection) }
+            item { CardRow(CollectionStore.mostValuable.take(12), "home-valuable", onCardClick) }
+        }
+    }
+}
+
+@Composable
+private fun HomeTopBar(onLifeCounter: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalIconButton(onClick = onLifeCounter, modifier = Modifier.size(40.dp)) {
+            Icon(painterResource(R.drawable.ic_swords), contentDescription = "Life counter", modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+// LazyRow and not the M3 carousel: the carousel's masking breaks the shared element flight
+@Composable
+private fun CardRow(copies: List<OwnedCopy>, prefix: String, onCardClick: (Card, String) -> Unit) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        items(copies, key = { "$prefix-${it.card.id}-${it.containerId}-${it.finish}-${it.condition}-${it.language}" }) { copy ->
+            val key = "$prefix-${copy.card.id}-${copy.containerId}-${copy.finish}-${copy.condition}-${copy.language}"
+            Column(Modifier.width(96.dp).clickable { onCardClick(copy.card, key) }) {
+                CardImage(copy.card, Modifier.sharedCardElement(key), foil = copy.finish != Finish.NonFoil)
+                Text(
+                    formatPriceOrDash(if (copy.finish == Finish.NonFoil) copy.card.priceEur else copy.card.priceEurFoil),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
