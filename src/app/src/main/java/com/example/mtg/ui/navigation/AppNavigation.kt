@@ -109,6 +109,13 @@ fun AppNavigation() {
                                         restoreState = true
                                     }
                                 },
+                                onOpenDecks = {
+                                    navController.navigate("decks") {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
                                 onLifeCounter = { navController.navigate("life") },
                             )
                         }

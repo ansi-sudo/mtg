@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Surface
+import com.example.mtg.data.decks.DeckStore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +49,7 @@ import com.example.mtg.ui.components.sharedCardElement
 fun HomeScreen(
     onCardClick: (Card, String) -> Unit,
     onOpenCollection: () -> Unit,
+    onOpenDecks: () -> Unit,
     onLifeCounter: () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -55,6 +60,19 @@ fun HomeScreen(
                 CollectionStore.valueHistory,
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
+        }
+        item {
+            val cards = CollectionStore.totalCards
+            val places = CollectionStore.containers.size
+            val decks = DeckStore.decks.size
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatTile(cards, if (cards == 1) "Card" else "Cards", onOpenCollection, Modifier.weight(1f))
+                StatTile(places, if (places == 1) "Place" else "Places", onOpenCollection, Modifier.weight(1f))
+                StatTile(decks, if (decks == 1) "Deck" else "Decks", onOpenDecks, Modifier.weight(1f))
+            }
         }
         if (CollectionStore.copies.isNotEmpty()) {
             item { SectionHeader("Recently added", "See all", onOpenCollection) }
@@ -80,6 +98,22 @@ private fun HomeTopBar(onLifeCounter: () -> Unit) {
         )
         FilledTonalIconButton(onClick = onLifeCounter, modifier = Modifier.size(40.dp)) {
             Icon(painterResource(R.drawable.ic_swords), contentDescription = "Life counter", modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatTile(value: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("$value", style = MaterialTheme.typography.titleLargeEmphasized)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
