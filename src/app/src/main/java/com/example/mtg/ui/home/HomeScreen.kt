@@ -19,6 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.mtg.data.model.Deck
+import com.example.mtg.data.model.DeckStatus
+import com.example.mtg.ui.components.formatPrice
 import com.example.mtg.data.decks.DeckStore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +57,14 @@ fun HomeScreen(
     onCardClick: (Card, String) -> Unit,
     onOpenCollection: () -> Unit,
     onOpenDecks: () -> Unit,
+    onDeckClick: (Deck) -> Unit,
     onLifeCounter: () -> Unit,
 ) {
+    // dream decks closest to done first
+    val inProgress = DeckStore.decks
+        .filter { it.status == DeckStatus.Dream && it.cards.isNotEmpty() }
+        .sortedByDescending { DeckStore.ownedCount(it).toFloat() / it.cards.sumOf { c -> c.quantity } }
+        .take(3)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { HomeTopBar(onLifeCounter) }
         item {
@@ -77,6 +90,20 @@ fun HomeScreen(
         if (CollectionStore.copies.isNotEmpty()) {
             item { SectionHeader("Recently added", "See all", onOpenCollection) }
             item { CardRow(CollectionStore.recentlyAdded.take(12), "home-recent", onCardClick) }
+        }
+        if (inProgress.isNotEmpty()) {
+            item { SectionHeader("Decks in progress", "All decks", onOpenDecks) }
+            inProgress.forEachIndexed { i, deck ->
+                item(key = "progress-${deck.id}") {
+                    DeckProgressRow(
+                        deck,
+                        segmentShape(i, inProgress.size),
+                        Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
+                    ) { onDeckClick(deck) }
+                }
+            }
+        }
+        if (CollectionStore.copies.isNotEmpty()) {
             item { SectionHeader("Most valuable", "See all", onOpenCollection) }
             item { CardRow(CollectionStore.mostValuable.take(12), "home-valuable", onCardClick) }
         }
@@ -114,6 +141,42 @@ private fun StatTile(value: Int, label: String, onClick: () -> Unit, modifier: M
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("$value", style = MaterialTheme.typography.titleLargeEmphasized)
             Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
+    val big = 24.dp
+    val small = 6.dp
+    return RoundedCornerShape(
+        topStart = if (index == 0) big else small, topEnd = if (index == 0) big else small,
+        bottomStart = if (index == count - 1) big else small, bottomEnd = if (index == count - 1) big else small,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DeckProgressRow(deck: Deck, shape: RoundedCornerShape, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val total = deck.cards.sumOf { it.quantity }
+    val owned = DeckStore.ownedCount(deck)
+    Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            deck.cover?.let { CardImage(it, Modifier.width(48.dp)) }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(deck.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "$owned of $total owned · ${formatPrice(DeckStore.missingCost(deck))} to go",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                LinearWavyProgressIndicator(
+                    progress = { owned.toFloat() / total },
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp),
+                )
+            }
         }
     }
 }

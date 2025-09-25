@@ -116,6 +116,7 @@ fun AppNavigation() {
                                         restoreState = true
                                     }
                                 },
+                                onDeckClick = { navController.navigate("deck/${it.id}") },
                                 onLifeCounter = { navController.navigate("life") },
                             )
                         }
