@@ -44,6 +44,8 @@ import com.example.mtg.R
 import com.example.mtg.data.settings.ThemeMode
 import com.example.mtg.data.settings.ThemePalette
 import com.example.mtg.data.settings.ThemeSettings
+import com.example.mtg.ui.components.SegmentedEntry
+import com.example.mtg.ui.components.SegmentedGroup
 import com.example.mtg.ui.components.SubPage
 import com.example.mtg.ui.components.SubPageSection
 import com.example.mtg.ui.components.ManaSymbol
@@ -52,9 +54,10 @@ import com.example.mtg.ui.theme.seededColorScheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}) {
     val dark = ThemeSettings.mode.isDark()
     SubPage("Settings", onBack) {
+        SegmentedGroup(listOf(SegmentedEntry("Pages", "What each page shows", R.drawable.ic_home, onClick = onPages)))
         SubPageSection("Mode")
         ModeButtons(ThemeSettings.mode, ThemeSettings::chooseMode)
         SubPageSection("Colors")

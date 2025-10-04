@@ -27,6 +27,7 @@ import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.ui.components.formatPrice
 import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.data.settings.PageSettings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,14 +68,14 @@ fun HomeScreen(
         .take(3)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { HomeTopBar(onLifeCounter) }
-        item {
+        if (PageSettings.homeValueSummary.value) item {
             ValueSummaryCard(
                 CollectionStore.totalValue,
                 CollectionStore.valueHistory,
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
         }
-        item {
+        if (PageSettings.homeStats.value) item {
             val cards = CollectionStore.totalCards
             val places = CollectionStore.containers.size
             val decks = DeckStore.decks.size
@@ -87,11 +88,11 @@ fun HomeScreen(
                 StatTile(decks, if (decks == 1) "Deck" else "Decks", onOpenDecks, Modifier.weight(1f))
             }
         }
-        if (CollectionStore.copies.isNotEmpty()) {
+        if (PageSettings.homeRecentlyAdded.value && CollectionStore.copies.isNotEmpty()) {
             item { SectionHeader("Recently added", "See all", onOpenCollection) }
             item { CardRow(CollectionStore.recentlyAdded.take(12), "home-recent", onCardClick) }
         }
-        if (inProgress.isNotEmpty()) {
+        if (PageSettings.homeDecksInProgress.value && inProgress.isNotEmpty()) {
             item { SectionHeader("Decks in progress", "All decks", onOpenDecks) }
             inProgress.forEachIndexed { i, deck ->
                 item(key = "progress-${deck.id}") {
@@ -103,7 +104,7 @@ fun HomeScreen(
                 }
             }
         }
-        if (CollectionStore.copies.isNotEmpty()) {
+        if (PageSettings.homeMostValuable.value && CollectionStore.copies.isNotEmpty()) {
             item { SectionHeader("Most valuable", "See all", onOpenCollection) }
             item { CardRow(CollectionStore.mostValuable.take(12), "home-valuable", onCardClick) }
         }

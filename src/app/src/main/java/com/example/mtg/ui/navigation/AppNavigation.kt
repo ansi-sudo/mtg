@@ -46,6 +46,7 @@ import com.example.mtg.ui.decks.NewDeckScreen
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
+import com.example.mtg.ui.settings.PageSettingsScreen
 import com.example.mtg.ui.settings.SettingsScreen
 import com.example.mtg.ui.user.UserScreen
 
@@ -179,7 +180,10 @@ fun AppNavigation() {
                         )
                     }
                     composable("life") { LifeCounterScreen() }
-                    composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }) }
+                    composable("settings") {
+                        SettingsScreen(onBack = { navController.popBackStack() }, onPages = { navController.navigate("settings/pages") })
+                    }
+                    composable("settings/pages") { PageSettingsScreen(onBack = { navController.popBackStack() }) }
                     composable("scan") { ScannerScreen() }
                     composable(
                         "card/{id}?key={key}",

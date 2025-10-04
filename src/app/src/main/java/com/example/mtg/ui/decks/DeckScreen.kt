@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.example.mtg.data.model.Deck
 import com.example.mtg.data.tags.DeckTags
+import com.example.mtg.data.settings.PageSettings
 import com.example.mtg.ui.collection.ConfirmDeleteDialog
 import com.example.mtg.ui.collection.RenameDialog
 import com.example.mtg.ui.components.ActionChevron
@@ -166,7 +167,7 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                ManaCurve(deck.cards)
+                if (PageSettings.deckManaCurve.value) ManaCurve(deck.cards)
             }
             sections.forEach { (section, cards) ->
                 item(key = section) {
