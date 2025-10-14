@@ -8,7 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,6 +30,7 @@ fun UserScreen(
     onLifeClick: () -> Unit = {},
     onScanClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onAboutClick: () -> Unit = {},
 ) {
     val groups = listOf(
         listOf(
@@ -43,7 +49,12 @@ fun UserScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("User", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("User", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            IconButton(onClick = onAboutClick) {
+                Icon(painterResource(R.drawable.ic_info), contentDescription = "About")
+            }
+        }
         groups.forEach { SegmentedGroup(it) }
         Text(
             "Card data and images provided by Scryfall. Magic: The Gathering is © Wizards of the Coast. " +

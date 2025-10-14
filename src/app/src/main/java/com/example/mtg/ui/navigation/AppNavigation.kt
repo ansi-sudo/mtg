@@ -48,6 +48,7 @@ import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 import com.example.mtg.ui.settings.PageSettingsScreen
 import com.example.mtg.ui.settings.SettingsScreen
+import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
 
 /*
@@ -177,12 +178,14 @@ fun AppNavigation() {
                             onLifeClick = { navController.navigate("life") },
                             onScanClick = { navController.navigate("scan") },
                             onSettingsClick = { navController.navigate("settings") },
+                            onAboutClick = { navController.navigate("about") },
                         )
                     }
                     composable("life") { LifeCounterScreen() }
                     composable("settings") {
                         SettingsScreen(onBack = { navController.popBackStack() }, onPages = { navController.navigate("settings/pages") })
                     }
+                    composable("about") { AboutScreen(onBack = { navController.popBackStack() }) }
                     composable("settings/pages") { PageSettingsScreen(onBack = { navController.popBackStack() }) }
                     composable("scan") { ScannerScreen() }
                     composable(

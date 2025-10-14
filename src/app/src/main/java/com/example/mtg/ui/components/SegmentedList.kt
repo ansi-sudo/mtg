@@ -3,6 +3,7 @@ package com.example.mtg.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -21,6 +22,7 @@ data class SegmentedEntry(
     val subtitle: String,
     @DrawableRes val icon: Int,
     val onClick: (() -> Unit)? = null,
+    @DrawableRes val trailingIcon: Int? = null,
 )
 
 /**
@@ -43,6 +45,9 @@ fun SegmentedGroup(entries: List<SegmentedEntry>, modifier: Modifier = Modifier)
                     headlineContent = { Text(entry.title) },
                     supportingContent = { Text(entry.subtitle) },
                     leadingContent = { Icon(painterResource(entry.icon), contentDescription = null) },
+                    trailingContent = entry.trailingIcon?.let { icon ->
+                        { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp)) }
+                    },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )
             }
