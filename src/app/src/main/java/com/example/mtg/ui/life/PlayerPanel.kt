@@ -1,7 +1,10 @@
 package com.example.mtg.ui.life
 
 import com.example.mtg.R
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -84,13 +87,16 @@ internal fun PlayerPanel(
     rotation: Int,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
+    first: Boolean = false,
 ) {
     val out = player.outReason != null
+    val ring by animateDpAsState(if (first) 6.dp else 0.dp, label = "firstRing")
     Box(
         modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(24.dp))
-            .background(if (out) Color.DarkGray else PlayerColors[player.color % PlayerColors.size]),
+            .background(if (out) Color.DarkGray else PlayerColors[player.color % PlayerColors.size])
+            .border(ring, Color.White, RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.fillMaxSize().rotateLayout(rotation), contentAlignment = Alignment.Center) {
@@ -105,6 +111,7 @@ internal fun PlayerPanel(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.clickable(onClick = onEdit).padding(8.dp),
                 )
+                if (first) Text("Goes first", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 Text(
                     player.life.toString(),
                     fontSize = 88.sp,

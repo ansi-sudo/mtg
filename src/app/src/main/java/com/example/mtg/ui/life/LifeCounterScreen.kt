@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,6 +79,14 @@ fun LifeCounterScreen() {
     var showSettings by remember { mutableStateOf(false) }
     var radialOpen by remember { mutableStateOf(false) }
     var hovered by remember { mutableStateOf<Int?>(null) }
+    var firstPlayer by remember { mutableStateOf<Int?>(null) }
+    // the ring goes away by itself after a few seconds
+    LaunchedEffect(firstPlayer) {
+        if (firstPlayer != null) {
+            delay(4000)
+            firstPlayer = null
+        }
+    }
     var editing by remember { mutableStateOf<LifePlayer?>(null) }
     editing?.let { player ->
         PlayerDialog(
@@ -101,6 +110,7 @@ fun LifeCounterScreen() {
                         PlayerPanel(
                             game.players[seat.player], change, seat.rotation,
                             onEdit = { editing = game.players[seat.player] },
+                            first = firstPlayer == game.players[seat.player].id,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -116,6 +126,7 @@ fun LifeCounterScreen() {
                 RadialAction("Undo", R.drawable.ic_undo) { LifeGameStore.undo() },
                 RadialAction("Restart", R.drawable.ic_rotate_right) { LifeGameStore.update { it.restart() } },
                 RadialAction("New game", R.drawable.ic_settings) { showSettings = true },
+                RadialAction("Who starts?", R.drawable.ic_first_player) { firstPlayer = game.players.random().id },
             ),
             onOpenChange = { radialOpen = it },
             onHover = { hovered = it },
