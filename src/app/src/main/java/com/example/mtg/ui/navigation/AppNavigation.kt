@@ -1,49 +1,52 @@
 package com.example.mtg.ui.navigation
 
+import com.example.mtg.R
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import com.example.mtg.R
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.NavType
-import androidx.navigation.navArgument
-import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.navigation3.ui.NavDisplay
 import com.example.mtg.data.CardCache
-import com.example.mtg.data.model.Card
-import com.example.mtg.ui.card.CardDetailScreen
-import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.data.CollectionStore
+import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.scanner.ScannerScreen
+import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
-import com.example.mtg.ui.home.HomeScreen
+import com.example.mtg.ui.collection.ContainerScreen
 import com.example.mtg.ui.collection.NewPlaceScreen
 import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
 import com.example.mtg.ui.components.LocalSharedTransitionScope
-import com.example.mtg.ui.collection.ContainerScreen
 import com.example.mtg.ui.decks.DeckScreen
 import com.example.mtg.ui.decks.DecksScreen
 import com.example.mtg.ui.decks.NewDeckScreen
-import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.ui.home.HomeScreen
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 import com.example.mtg.ui.settings.PageSettingsScreen
@@ -52,45 +55,77 @@ import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
 
 /*
- * Navigation:
- *   bottom bar with the main tabs (home, collection, search, decks, user)
- *   each tab keeps its own back stack (saveState/restoreState)
- * Scan will probably be a big button in the middle later.
+ * Navigation 3: the back stack is just a list of Route objects that we own.
+ *   - tabs: the stack is always [Home] or [Home, tab]; switching tabs resets it, so back
+ *     from any tab goes to home and back from home leaves the app
+ *   - everything else is pushed on top
+ * No more string routes and arguments, a route is a data class with what the page needs.
+ *
+ * TODO tab switches use the same slide as opening a page, should be something calmer
  */
 
-private data class Tab(val route: String, val label: String, val icon: Int, val selectedIcon: Int)
+sealed interface Route {
+    sealed interface Tab : Route
+
+    data object Home : Tab
+    data object Collection : Tab
+    data object Decks : Tab
+    data object Search : Tab
+    data object User : Tab
+
+    data class Container(val id: String) : Route
+    data class CardDetail(val cardId: String, val sharedKey: String) : Route
+    data class DeckDetail(val id: String) : Route
+    data object Scanner : Route
+    data object NewDeck : Route
+    data object NewPlace : Route
+    data object Settings : Route
+    data object PagesSettings : Route
+    data object About : Route
+    data object LifeCounter : Route
+}
+
+private data class TabItem(val tab: Route.Tab, val label: String, val icon: Int, val selectedIcon: Int)
 
 private val tabs = listOf(
-    Tab("home", "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
-    Tab("collection", "Collection", R.drawable.ic_playing_cards, R.drawable.ic_playing_cards_filled),
-    Tab("search", "Search", R.drawable.ic_search, R.drawable.ic_search_filled),
-    Tab("decks", "Decks", R.drawable.ic_style, R.drawable.ic_style_filled),
-    Tab("more", "User", R.drawable.ic_person, R.drawable.ic_person_filled),
+    TabItem(Route.Home, "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
+    TabItem(Route.Collection, "Collection", R.drawable.ic_playing_cards, R.drawable.ic_playing_cards_filled),
+    TabItem(Route.Search, "Search", R.drawable.ic_search, R.drawable.ic_search_filled),
+    TabItem(Route.Decks, "Decks", R.drawable.ic_style, R.drawable.ic_style_filled),
+    TabItem(Route.User, "User", R.drawable.ic_person, R.drawable.ic_person_filled),
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNavigation() {
-    val navController = rememberNavController()
-    val backStack by navController.currentBackStackEntryAsState()
-    // life counter takes the whole screen, no bottom bar
-    val showBar = backStack?.destination?.route !in setOf("life", "new-place")
+    val backStack: SnapshotStateList<Route> = remember { mutableStateListOf(Route.Home) }
+    val current = backStack.last()
+    val currentTab = backStack.lastOrNull { it is Route.Tab } as? Route.Tab ?: Route.Home
+    // life counter and new place take the whole screen, no bottom bar
+    val showBar = current !is Route.LifeCounter && current !is Route.NewPlace
+
+    fun selectTab(tab: Route.Tab) {
+        backStack.clear()
+        backStack.add(Route.Home)
+        if (tab != Route.Home) backStack.add(tab)
+    }
+
+    fun back() {
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    fun openCard(cardId: String, sharedKey: String) = backStack.add(Route.CardDetail(cardId, sharedKey))
+
     Scaffold(
         bottomBar = {
             if (showBar) NavigationBar {
-                tabs.forEach { tab ->
-                    val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+                tabs.forEach { item ->
+                    val selected = currentTab == item.tab
                     NavigationBarItem(
                         selected = selected,
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
-                        label = { Text(tab.label) },
+                        onClick = { selectTab(item.tab) },
+                        icon = { Icon(painterResource(if (selected) item.selectedIcon else item.icon), contentDescription = null) },
+                        label = { Text(item.label) },
                     )
                 }
             }
@@ -98,116 +133,133 @@ fun AppNavigation() {
     ) { padding ->
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                NavHost(navController, startDestination = "home", modifier = Modifier.padding(padding)) {
-                    val openCard: (Card, String) -> Unit = { card, key -> navController.navigate("card/${card.id}?key=$key") }
-                    composable("home") {
-                        WithNavScope {
-                            HomeScreen(
-                                onCardClick = openCard,
-                                onOpenCollection = {
-                                    navController.navigate("collection") {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onOpenDecks = {
-                                    navController.navigate("decks") {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onDeckClick = { navController.navigate("deck/${it.id}") },
-                                onLifeCounter = { navController.navigate("life") },
-                            )
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = { back() },
+                    modifier = Modifier.padding(padding),
+                    transitionSpec = { pageForward() },
+                    popTransitionSpec = { pageBack() },
+                    predictivePopTransitionSpec = { pageBack() },
+                    entryProvider = entryProvider {
+                        entry<Route.Home> {
+                            Page {
+                                HomeScreen(
+                                    onCardClick = { card, key -> openCard(card.id, key) },
+                                    onOpenCollection = { selectTab(Route.Collection) },
+                                    onOpenDecks = { selectTab(Route.Decks) },
+                                    onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
+                                    onLifeCounter = { backStack.add(Route.LifeCounter) },
+                                )
+                            }
                         }
-                    }
-                    composable("collection") {
-                        WithNavScope {
-                            CollectionScreen(
-                                onContainerClick = { navController.navigate("container/${it.id}") },
-                                onCardClick = openCard,
-                                onNewPlace = { navController.navigate("new-place") },
-                            )
+                        entry<Route.Collection> {
+                            Page {
+                                CollectionScreen(
+                                    onContainerClick = { backStack.add(Route.Container(it.id)) },
+                                    onCardClick = { card, key -> openCard(card.id, key) },
+                                    onNewPlace = { backStack.add(Route.NewPlace) },
+                                )
+                            }
                         }
-                    }
-                    composable("new-place") {
-                        NewPlaceScreen(
-                            onClose = { navController.popBackStack() },
-                            onCreate = { name, type ->
-                                val place = CollectionStore.createContainer(name, type)
-                                navController.navigate("container/${place.id}") { popUpTo("collection") }
-                            },
-                        )
-                    }
-                    composable("container/{id}") { entry ->
-                        WithNavScope {
-                            ContainerScreen(
-                                containerId = entry.arguments?.getString("id").orEmpty(),
-                                onCardClick = openCard,
-                                onBack = { navController.popBackStack() },
-                            )
+                        entry<Route.Search> {
+                            Page { SearchScreen(onCardClick = { card, key -> openCard(card.id, key) }) }
                         }
-                    }
-                    composable("search") { WithNavScope { SearchScreen(onCardClick = openCard) } }
-                    composable("decks") {
-                        DecksScreen(
-                            onDeckClick = { navController.navigate("deck/${it.id}") },
-                            onNewDeck = { navController.navigate("new-deck") },
-                        )
-                    }
-                    composable("new-deck") {
-                        NewDeckScreen(
-                            onCreate = { name, format, status ->
-                                val deck = DeckStore.create(name, format, status)
-                                navController.navigate("deck/${deck.id}") { popUpTo("decks") }
-                            },
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                    composable("deck/{id}") { entry ->
-                        DeckScreen(
-                            deckId = entry.arguments?.getString("id").orEmpty(),
-                            onCardClick = { openCard(it, it.id) },
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                    composable("more") {
-                        UserScreen(
-                            onLifeClick = { navController.navigate("life") },
-                            onScanClick = { navController.navigate("scan") },
-                            onSettingsClick = { navController.navigate("settings") },
-                            onAboutClick = { navController.navigate("about") },
-                        )
-                    }
-                    composable("life") { LifeCounterScreen() }
-                    composable("settings") {
-                        SettingsScreen(onBack = { navController.popBackStack() }, onPages = { navController.navigate("settings/pages") })
-                    }
-                    composable("about") { AboutScreen(onBack = { navController.popBackStack() }) }
-                    composable("settings/pages") { PageSettingsScreen(onBack = { navController.popBackStack() }) }
-                    composable("scan") { ScannerScreen() }
-                    composable(
-                        "card/{id}?key={key}",
-                        arguments = listOf(
-                            navArgument("id") { type = NavType.StringType },
-                            navArgument("key") { type = NavType.StringType; nullable = true },
-                        ),
-                    ) { entry ->
-                        // after process death only the id survives, so the card may have to be fetched again
-                        val id = entry.arguments?.getString("id").orEmpty()
-                        val key = entry.arguments?.getString("key") ?: id
-                        val card by produceState(CardCache.get(id), id) { if (value == null) value = runCatching { CardCache.fetch(id) }.getOrNull() }
-                        WithNavScope { card?.let { CardDetailScreen(it, sharedKey = key, onBack = { navController.popBackStack() }) } }
-                    }
-                }
+                        entry<Route.Decks> {
+                            Page {
+                                DecksScreen(
+                                    onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
+                                    onNewDeck = { backStack.add(Route.NewDeck) },
+                                )
+                            }
+                        }
+                        entry<Route.User> {
+                            Page {
+                                UserScreen(
+                                    onLifeClick = { backStack.add(Route.LifeCounter) },
+                                    onScanClick = { backStack.add(Route.Scanner) },
+                                    onSettingsClick = { backStack.add(Route.Settings) },
+                                    onAboutClick = { backStack.add(Route.About) },
+                                )
+                            }
+                        }
+                        entry<Route.NewPlace> {
+                            Page {
+                                NewPlaceScreen(
+                                    onClose = { back() },
+                                    onCreate = { name, type ->
+                                        val place = CollectionStore.createContainer(name, type)
+                                        backStack[backStack.lastIndex] = Route.Container(place.id)
+                                    },
+                                )
+                            }
+                        }
+                        entry<Route.Container> { route ->
+                            Page {
+                                ContainerScreen(
+                                    containerId = route.id,
+                                    onCardClick = { card, key -> openCard(card.id, key) },
+                                    onBack = { back() },
+                                )
+                            }
+                        }
+                        entry<Route.NewDeck> {
+                            Page {
+                                NewDeckScreen(
+                                    onCreate = { name, format, status ->
+                                        val deck = DeckStore.create(name, format, status)
+                                        backStack[backStack.lastIndex] = Route.DeckDetail(deck.id)
+                                    },
+                                    onBack = { back() },
+                                )
+                            }
+                        }
+                        entry<Route.DeckDetail> { route ->
+                            Page {
+                                DeckScreen(
+                                    deckId = route.id,
+                                    onCardClick = { openCard(it.id, it.id) },
+                                    onBack = { back() },
+                                )
+                            }
+                        }
+                        entry<Route.LifeCounter> { Page { LifeCounterScreen() } }
+                        entry<Route.Scanner> { Page { ScannerScreen() } }
+                        entry<Route.Settings> {
+                            Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }) }
+                        }
+                        entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { back() }) } }
+                        entry<Route.About> { Page { AboutScreen(onBack = { back() }) } }
+                        entry<Route.CardDetail> { route ->
+                            // after process death only the id survives, so the card may have to be fetched again
+                            val card by produceState(CardCache.get(route.cardId), route.cardId) {
+                                if (value == null) value = runCatching { CardCache.fetch(route.cardId) }.getOrNull()
+                            }
+                            Page { card?.let { CardDetailScreen(it, sharedKey = route.sharedKey, onBack = { back() }) } }
+                        }
+                    },
+                )
             }
         }
     }
 }
 
+private fun <T> pageMotion() = tween<T>(320, easing = FastOutSlowInEasing)
+
+private fun pageForward(): ContentTransform =
+    slideInHorizontally(pageMotion()) { it } togetherWith
+        slideOutHorizontally(pageMotion()) { -it / 4 }
+
+private fun pageBack(): ContentTransform =
+    slideInHorizontally(pageMotion()) { -it / 4 } togetherWith
+        slideOutHorizontally(pageMotion()) { it }
+
+// pages get a background so the one sliding over doesn't show the one below through it
 @Composable
-private fun AnimatedContentScope.WithNavScope(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this, content = content)
+private fun Page(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        CompositionLocalProvider(
+            LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+            content = content,
+        )
+    }
 }
