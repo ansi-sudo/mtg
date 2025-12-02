@@ -2,6 +2,10 @@ package com.example.mtg.ui.navigation
 
 import com.example.mtg.R
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -61,7 +65,8 @@ import com.example.mtg.ui.user.UserScreen
  *   - everything else is pushed on top
  * No more string routes and arguments, a route is a data class with what the page needs.
  *
- * TODO tab switches use the same slide as opening a page, should be something calmer
+ * Tabs cross fade with a small slide in the direction of the tab, the card page only fades
+ * so the card can fly in (a sliding page drags the shared element along with it).
  */
 
 sealed interface Route {
@@ -105,6 +110,8 @@ fun AppNavigation() {
     val showBar = current !is Route.LifeCounter && current !is Route.NewPlace
 
     fun selectTab(tab: Route.Tab) {
+        val onTab = backStack.lastOrNull { it is Route.Tab } as? Route.Tab ?: Route.Home
+        if (tab != onTab) tabSlideFrom = if (tabs.indexOfFirst { it.tab == tab } > tabs.indexOfFirst { it.tab == onTab }) 1 else -1
         backStack.clear()
         backStack.add(Route.Home)
         if (tab != Route.Home) backStack.add(tab)
@@ -141,7 +148,7 @@ fun AppNavigation() {
                     popTransitionSpec = { pageBack() },
                     predictivePopTransitionSpec = { pageBack() },
                     entryProvider = entryProvider {
-                        entry<Route.Home> {
+                        entry<Route.Home>(metadata = TabTransitions) {
                             Page {
                                 HomeScreen(
                                     onCardClick = { card, key -> openCard(card.id, key) },
@@ -152,7 +159,7 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.Collection> {
+                        entry<Route.Collection>(metadata = TabTransitions) {
                             Page {
                                 CollectionScreen(
                                     onContainerClick = { backStack.add(Route.Container(it.id)) },
@@ -161,10 +168,10 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.Search> {
+                        entry<Route.Search>(metadata = TabTransitions) {
                             Page { SearchScreen(onCardClick = { card, key -> openCard(card.id, key) }) }
                         }
-                        entry<Route.Decks> {
+                        entry<Route.Decks>(metadata = TabTransitions) {
                             Page {
                                 DecksScreen(
                                     onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
@@ -172,7 +179,7 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.User> {
+                        entry<Route.User>(metadata = TabTransitions) {
                             Page {
                                 UserScreen(
                                     onLifeClick = { backStack.add(Route.LifeCounter) },
@@ -229,7 +236,7 @@ fun AppNavigation() {
                         }
                         entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { back() }) } }
                         entry<Route.About> { Page { AboutScreen(onBack = { back() }) } }
-                        entry<Route.CardDetail> { route ->
+                        entry<Route.CardDetail>(metadata = CardPageTransitions) { route ->
                             // after process death only the id survives, so the card may have to be fetched again
                             val card by produceState(CardCache.get(route.cardId), route.cardId) {
                                 if (value == null) value = runCatching { CardCache.fetch(route.cardId) }.getOrNull()
@@ -252,6 +259,29 @@ private fun pageForward(): ContentTransform =
 private fun pageBack(): ContentTransform =
     slideInHorizontally(pageMotion()) { -it / 4 } togetherWith
         slideOutHorizontally(pageMotion()) { it }
+
+private val CardPageTransitions: Map<String, Any> =
+    NavDisplay.transitionSpec {
+        fadeIn(tween(300)) togetherWith ExitTransition.KeepUntilTransitionsFinished
+    } + NavDisplay.popTransitionSpec {
+        EnterTransition.None togetherWith fadeOut(tween(300))
+    } + NavDisplay.predictivePopTransitionSpec {
+        EnterTransition.None togetherWith fadeOut(tween(300))
+    }
+
+// +1 = the new tab is to the right of the old one
+private var tabSlideFrom = 1
+
+private fun tabTransition(from: Int): ContentTransform =
+    (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> from * width / 12 } +
+        fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))) togetherWith
+        (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> -from * width / 12 } +
+            fadeOut(tween(90, easing = FastOutLinearInEasing)))
+
+private val TabTransitions: Map<String, Any> =
+    NavDisplay.transitionSpec { tabTransition(tabSlideFrom) } +
+        NavDisplay.popTransitionSpec { tabTransition(-1) } +
+        NavDisplay.predictivePopTransitionSpec { tabTransition(-1) }
 
 // pages get a background so the one sliding over doesn't show the one below through it
 @Composable
