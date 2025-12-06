@@ -35,7 +35,10 @@ enum class CardSort(val label: String) { Value("Value"), Name("Name"), Set("Set"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContainerScreen(containerId: String, onCardClick: (Card, String) -> Unit, onBack: () -> Unit) {
-    val container = CollectionStore.container(containerId) ?: return
+    val current = CollectionStore.container(containerId)
+    var shown by remember { mutableStateOf(current) }
+    if (current != null) shown = current
+    val container = shown ?: return
     var sort by rememberSaveable { mutableStateOf(CardSort.Value) }
     val copies = CollectionStore.copiesIn(containerId).let { copies ->
         when (sort) {

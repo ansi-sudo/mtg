@@ -72,7 +72,11 @@ private fun sectionOf(card: Card): String {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) {
-    val deck = DeckStore.deck(deckId) ?: return
+    // keep showing the deck while the page slides away after deleting it
+    val current = DeckStore.deck(deckId)
+    var shown by remember { mutableStateOf(current) }
+    if (current != null) shown = current
+    val deck = shown ?: return
     val sections = deck.cards.groupBy { sectionOf(it.card) }
         .toList()
         .sortedBy { (section, _) -> TypeSections.indexOf(section).let { if (it < 0) 99 else it } }
