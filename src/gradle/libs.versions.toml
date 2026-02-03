@@ -1,18 +1,18 @@
 [versions]
 agp = "9.0.0"
 kotlin = "2.3.0"
-coreKtx = "1.16.0"
+coreKtx = "1.17.0"
 junit = "4.13.2"
 junitVersion = "1.1.5"
 espressoCore = "3.5.1"
-lifecycleRuntimeKtx = "2.9.1"
-activityCompose = "1.11.0"
-composeBom = "2025.11.00"
+lifecycleRuntimeKtx = "2.10.0"
+activityCompose = "1.12.2"
+composeBom = "2026.01.01"
 # expressive components are only in the alphas for now, go back to the BOM version once they're stable
-material3 = "1.5.0-alpha08"
+material3 = "1.5.0-alpha13"
 navigation3 = "1.0.0"
-coil = "3.2.0"
-camerax = "1.4.0"
+coil = "3.3.0"
+camerax = "1.5.2"
 mlkitTextRecognition = "16.0.0"
 
 [libraries]
