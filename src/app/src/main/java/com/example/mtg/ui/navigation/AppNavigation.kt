@@ -21,8 +21,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,7 +101,7 @@ private val tabs = listOf(
     TabItem(Route.User, "User", R.drawable.ic_person, R.drawable.ic_person_filled),
 )
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNavigation() {
     val backStack: SnapshotStateList<Route> = remember { mutableStateListOf(Route.Home) }
@@ -125,10 +126,10 @@ fun AppNavigation() {
 
     Scaffold(
         bottomBar = {
-            if (showBar) NavigationBar {
+            if (showBar) ShortNavigationBar {
                 tabs.forEach { item ->
                     val selected = currentTab == item.tab
-                    NavigationBarItem(
+                    ShortNavigationBarItem(
                         selected = selected,
                         onClick = { selectTab(item.tab) },
                         icon = { Icon(painterResource(if (selected) item.selectedIcon else item.icon), contentDescription = null) },
