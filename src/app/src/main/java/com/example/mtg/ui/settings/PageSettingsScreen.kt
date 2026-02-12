@@ -44,6 +44,7 @@ fun PageSettingsScreen(onBack: () -> Unit) {
         PageGroup("Deck page", R.drawable.ic_playing_cards) {
             listOf(
                 SwitchRow("Mana curve", "The chart of cards per mana value", PageSettings.deckManaCurve),
+                SwitchRow("Section prices", "What each card type is worth, next to its heading", PageSettings.deckSectionPrices),
             )
         }
     }

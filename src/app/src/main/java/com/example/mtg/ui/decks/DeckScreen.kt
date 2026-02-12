@@ -175,12 +175,21 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
             }
             sections.forEach { (section, cards) ->
                 item(key = section) {
-                    Text(
-                        "$section (${cards.sumOf { it.quantity }})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                    )
+                    Row(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "$section (${cards.sumOf { it.quantity }})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (PageSettings.deckSectionPrices.value) {
+                            Text(
+                                formatPrice(cards.sumOf { it.quantity * (it.card.priceEur ?: 0.0) }),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
                 items(cards, key = { section + it.card.id }) { dc ->
                     val have = DeckStore.owned(dc)

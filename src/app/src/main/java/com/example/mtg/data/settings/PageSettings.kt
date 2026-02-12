@@ -35,10 +35,11 @@ object PageSettings {
     val homeMostValuable = Toggle("home_most_valuable", true)
 
     val deckManaCurve = Toggle("deck_mana_curve", true)
+    val deckSectionPrices = Toggle("deck_section_prices", false)
 
     private val all = listOf(
         homeValueSummary, homeStats, homeRecentlyAdded, homeDecksInProgress, homeMostValuable,
-        deckManaCurve,
+        deckManaCurve, deckSectionPrices,
     )
 
     fun init(context: Context) {
