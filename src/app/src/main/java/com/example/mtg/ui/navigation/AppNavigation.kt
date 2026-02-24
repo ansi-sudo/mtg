@@ -17,6 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -125,6 +128,8 @@ fun AppNavigation() {
     fun openCard(cardId: String, sharedKey: String) = backStack.add(Route.CardDetail(cardId, sharedKey))
 
     Scaffold(
+        // pages handle the status bar themselves (top app bars do it already)
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showBar) ShortNavigationBar {
                 tabs.forEach { item ->
@@ -230,8 +235,8 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.LifeCounter> { Page { LifeCounterScreen() } }
-                        entry<Route.Scanner> { Page { ScannerScreen() } }
+                        entry<Route.LifeCounter> { Page { Box(Modifier.systemBarsPadding()) { LifeCounterScreen() } } }
+                        entry<Route.Scanner> { Page { Box(Modifier.statusBarsPadding()) { ScannerScreen() } } }
                         entry<Route.Settings> {
                             Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }) }
                         }

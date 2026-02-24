@@ -55,7 +55,6 @@ class CardTextAnalyzer(private val onLines: (List<OcrLine>) -> Unit) : ImageAnal
 
     fun close() = recognizer.close()
 
-    // drop text outside the frame (with a small margin, the card is never perfectly aligned)
     private fun toGuideSpace(text: String, box: Rect, guide: RectF): OcrLine? {
         val x = (box.exactCenterX() - guide.left) / guide.width()
         val y = (box.exactCenterY() - guide.top) / guide.height()

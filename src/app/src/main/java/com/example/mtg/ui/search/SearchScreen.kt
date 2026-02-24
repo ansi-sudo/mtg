@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
@@ -41,7 +42,7 @@ fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel
         }
     }
     LaunchedEffect(nearEnd) { if (nearEnd) viewModel.loadMore() }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         OutlinedTextField(
             value = viewModel.query,
             onValueChange = viewModel::onQueryChange,

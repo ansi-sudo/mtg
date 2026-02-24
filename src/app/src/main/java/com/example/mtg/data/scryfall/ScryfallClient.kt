@@ -146,7 +146,6 @@ class ScryfallClient {
         private const val API = "https://api.scryfall.com"
         private const val MIN_REQUEST_INTERVAL_MS = 100L
 
-        // shared by all clients, the limit is per app not per screen
         private val rateLimitMutex = Mutex()
         private var lastRequestAt = 0L
 
