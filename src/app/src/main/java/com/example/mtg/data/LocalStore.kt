@@ -19,11 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Quick and dirty persistence: the whole collection as one JSON string in SharedPreferences.
- * Fine for a few hundred cards. Cards are stored in full (incl. prices) so the app works
- * offline. Prices go stale though.
- *
- * TODO move to Room once this gets bigger (and refresh prices)
+ * The old storage: the whole collection as one JSON string in SharedPreferences.
+ * Only read now, once, to import into the database (AppData.importLegacy).
  */
 object LocalStore {
     private const val KEY_COLLECTION = "collection"
@@ -57,24 +54,6 @@ object LocalStore {
         }.getOrNull()
     }
 
-    fun saveCollection(containers: List<CardContainer>, copies: List<OwnedCopy>) {
-        val json = JSONObject()
-            .put("containers", JSONArray(containers.map {
-                JSONObject().put("id", it.id).put("name", it.name).put("type", it.type.name)
-            }))
-            .put("copies", JSONArray(copies.map {
-                JSONObject()
-                    .put("card", cardToJson(it.card))
-                    .put("quantity", it.quantity)
-                    .put("finish", it.finish.name)
-                    .put("condition", it.condition.name)
-                    .put("language", it.language)
-                    .put("containerId", it.containerId)
-                    .put("addedAt", it.addedAt)
-            }))
-        prefs?.edit()?.putString(KEY_COLLECTION, json.toString())?.apply()
-    }
-
     /** day (epoch day) -> total value */
     fun loadHistory(): Map<Long, Double> {
         val raw = prefs?.getString(KEY_HISTORY, null) ?: return emptyMap()
@@ -82,12 +61,6 @@ object LocalStore {
             val json = JSONObject(raw)
             json.keys().asSequence().associate { it.toLong() to json.getDouble(it) }
         }.getOrDefault(emptyMap())
-    }
-
-    fun saveHistory(history: Map<Long, Double>) {
-        val json = JSONObject()
-        history.forEach { (day, value) -> json.put(day.toString(), value) }
-        prefs?.edit()?.putString(KEY_HISTORY, json.toString())?.apply()
     }
 
     fun loadDecks(): List<Deck>? {
@@ -108,39 +81,6 @@ object LocalStore {
             }
         }.getOrNull()
     }
-
-    fun saveDecks(decks: List<Deck>) {
-        val json = JSONArray(decks.map { deck ->
-            JSONObject()
-                .put("id", deck.id)
-                .put("name", deck.name)
-                .put("format", deck.format.name)
-                .put("cover", deck.cover?.id)
-                .put("status", deck.status?.name)
-                .put("colors", deck.colors.joinToString("") { it.symbol.toString() })
-                .put("cards", JSONArray(deck.cards.map { JSONObject().put("card", cardToJson(it.card)).put("quantity", it.quantity) }))
-        })
-        prefs?.edit()?.putString(KEY_DECKS, json.toString())?.apply()
-    }
-
-    private fun cardToJson(card: Card) = JSONObject()
-        .put("id", card.id)
-        .put("name", card.name)
-        .put("typeLine", card.typeLine)
-        .put("manaCost", card.manaCost)
-        .put("colors", card.colorIdentity.joinToString("") { it.symbol.toString() })
-        .put("rarity", card.rarity.name)
-        .put("set", card.setCode)
-        .put("setName", card.setName)
-        .put("number", card.collectorNumber)
-        .put("artist", card.artist)
-        .put("image", card.imageNormal)
-        .put("artCrop", card.imageArtCrop)
-        .put("back", card.imageBack)
-        .put("cardmarket", card.cardmarketUrl)
-        .put("eur", card.priceEur)
-        .put("eurFoil", card.priceEurFoil)
-        .put("legal", JSONObject(card.legalities.map { (f, l) -> f.name to l.name }.toMap()))
 
     private fun cardFromJson(json: JSONObject): Card {
         val legal = json.optJSONObject("legal")

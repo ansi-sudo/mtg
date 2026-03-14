@@ -59,6 +59,7 @@ data class Card(
     /** Image of the back face for double-faced cards (transform, MDFC); null for normal cards. */
     val imageBack: String? = null,
     val cardmarketUrl: String? = null,
+    val pricesUpdatedAt: Long = 0,
 ) {
     /**
      * Mana value (CMC): numbers count as their value, each colored/colorless symbol as 1,
@@ -84,6 +85,7 @@ data class OwnedCopy(
     val containerId: String,
     /** When it was added (epoch millis). */
     val addedAt: Long = 0,
+    val id: Long = 0,
 ) {
     val value: Double get() = ((if (finish == Finish.NonFoil) card.priceEur else card.priceEurFoil ?: card.priceEur) ?: 0.0) * quantity
 }

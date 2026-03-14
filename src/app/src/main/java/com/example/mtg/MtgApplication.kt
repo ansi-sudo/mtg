@@ -6,9 +6,8 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
-import com.example.mtg.data.CollectionStore
+import com.example.mtg.data.AppData
 import com.example.mtg.data.LocalStore
-import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.life.LifeGameStore
 import com.example.mtg.data.tags.DeckTags
 import com.example.mtg.data.settings.PageSettings
@@ -25,8 +24,7 @@ class MtgApplication : Application(), SingletonImageLoader.Factory {
         LifeGameStore.init(this)
         DeckTags.init(this)
         PageSettings.init(this)
-        CollectionStore.load()
-        DeckStore.load()
+        AppData.init(this)
     }
 
     // Coil 3 doesn't do networking by itself anymore. Scryfall's image CDN also wants a
