@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
  */
 object CardCache {
     private val cards = mutableStateMapOf<String, Card>()
+    private val kept = mutableSetOf<String>()
     private val client = ScryfallClient()
 
     fun get(id: String): Card? = cards[id]
@@ -26,6 +27,7 @@ object CardCache {
 
     fun keep(card: Card) {
         cards[card.id] = card
+        kept += card.id
         AppData.write { upsertCards(listOf(card.toEntity())) }
     }
 
@@ -34,6 +36,28 @@ object CardCache {
     }
 
     internal fun load(entities: List<CardEntity>) {
-        entities.forEach { cards[it.id] = it.toCard() }
+        entities.forEach {
+            cards[it.id] = it.toCard()
+            kept += it.id
+        }
+    }
+
+    /**
+     * Scryfall updates prices once a day, so saved cards older than ~a day get new ones.
+     * One /cards/collection request per 75 cards.
+     */
+    suspend fun refreshStalePrices(maxAgeMs: Long = 20 * 60 * 60 * 1000L) {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        val stale = withContext(Dispatchers.Main) {
+            kept.filter { (cards[it]?.pricesUpdatedAt ?: 0) < cutoff }
+        }
+        if (stale.isEmpty()) return
+        val fresh = client.cardsByIds(stale)
+        if (fresh.isEmpty()) return
+        withContext(Dispatchers.Main) {
+            fresh.forEach { cards[it.id] = it }
+            CollectionStore.recordValue()
+        }
+        AppData.write { upsertCards(fresh.map { it.toEntity() }) }
     }
 }

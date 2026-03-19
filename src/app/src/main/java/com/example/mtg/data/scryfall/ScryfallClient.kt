@@ -57,6 +57,19 @@ class ScryfallClient {
 
     suspend fun cardById(id: String): Card? = getJson("$API/cards/${enc(id)}")?.let(::parseCard)
 
+    /** Many cards at once with /cards/collection, 75 per request (Scryfall's limit). */
+    suspend fun cardsByIds(ids: List<String>): List<Card> = collection("id", ids)
+
+    private suspend fun collection(key: String, values: List<String>): List<Card> = values.distinct().chunked(75).flatMap { batch ->
+        val body = JSONObject().put(
+            "identifiers",
+            JSONArray(batch.map { JSONObject().put(key, it) }),
+        )
+        val json = postJson("$API/cards/collection", body) ?: return@flatMap emptyList()
+        val data = json.optJSONArray("data") ?: JSONArray()
+        (0 until data.length()).mapNotNull { runCatching { parseCard(data.getJSONObject(it)) }.getOrNull() }
+    }
+
     /**
      * Art Series card showing the same illustration as this printing, if one was released.
      * Matched by illustration_id, so a reprint with new art doesn't get the old art card.
@@ -95,15 +108,25 @@ class ScryfallClient {
 
     private suspend fun get(url: String): ScryfallCard? = getJson(url)?.let(::parseScanned)
 
-    private suspend fun getJson(url: String): JSONObject? = withContext(Dispatchers.IO) {
+    private suspend fun getJson(url: String): JSONObject? = request(url, null)
+
+    private suspend fun postJson(url: String, body: JSONObject): JSONObject? = request(url, body)
+
+    private suspend fun request(url: String, body: JSONObject?): JSONObject? = withContext(Dispatchers.IO) {
         respectRateLimit()
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/json;q=0.9,*/*;q=0.8")
+            if (body != null) {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
         }
         try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray()) }
             when (val code = connection.responseCode) {
                 200 -> JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 // 400 = query syntax Scryfall doesn't understand (happens while typing "t:" etc)
@@ -190,7 +213,7 @@ class ScryfallClient {
                 imageNormal = images?.stringOrNull("normal"),
                 imageArtCrop = images?.stringOrNull("art_crop"),
                 priceEur = prices?.stringOrNull("eur")?.toDoubleOrNull(),
-                priceEurFoil = prices?.stringOrNull("eur_foil")?.toDoubleOrNull(),
+                priceEurFoil = (prices?.stringOrNull("eur_foil") ?: prices?.stringOrNull("eur_etched"))?.toDoubleOrNull(),
                 legalities = FORMATS.mapNotNull { (format, key) ->
                     when (legal?.stringOrNull(key)) {
                         "legal" -> format to Legality.Legal

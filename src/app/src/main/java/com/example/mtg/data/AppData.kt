@@ -57,6 +57,8 @@ object AppData {
                 loaded = true
                 CollectionStore.recordValue()
             }
+            runCatching { CardCache.refreshStalePrices() }
+                .onFailure { Log.w("AppData", "Price refresh failed", it) }
         }
     }
 
