@@ -69,7 +69,7 @@ class ScannerViewModel(
     fun onFrame(lines: List<OcrLine>) {
         val now = SystemClock.elapsedRealtime()
         val text = CardTextParser.parse(lines)
-        val key = text.lookupKey
+        val key = text.lookupKey?.takeIf { CardTextParser.looksLikeCard(lines, text) }
         if (key == null) {
             // nothing readable for a moment = card was taken away
             if (now - lastReadableFrameAt > UNLOCK_AFTER_MS) lockedKey = null

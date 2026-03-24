@@ -58,6 +58,33 @@ object CardTextParser {
 
     private val BARE_NUMBER = Regex("""^\s*(\d{3,4}[a-z]?)\s*$""")
 
+    /**
+     * Is this text really a card and not a book page, a deck box, a playmat...?
+     * Collector info is enough; otherwise a name plus a type word on the type line
+     * (in the languages cards get printed in, old "Summon X" too).
+     */
+    fun looksLikeCard(lines: List<OcrLine>, text: CardText = parse(lines)): Boolean {
+        if (text.hasCollectorInfo) return true
+        if (text.name == null) return false
+        return lines.any { line ->
+            line.y in TYPE_LINE_Y && line.x <= 0.8f && TYPE_WORD.containsMatchIn(line.text)
+        }
+    }
+
+    private val TYPE_LINE_Y = 0.40f..0.90f
+
+    private val TYPE_WORD = Regex(
+        listOf(
+            "creature", "instant", "sorcery", "land", "artifact", "enchantment", "planeswalker",
+            "battle", "kindred", "tribal", "legendary", "basic", "token", "summon", "interrupt",
+            "kreatur", "spontanzauber", "hexerei", "artefakt", "verzauberung", "legendär", "standardland",
+            "créature", "éphémère", "rituel", "terrain", "artefact", "enchantement", "légendaire",
+            "criatura", "instantáneo", "conjuro", "tierra", "artefacto", "encantamiento", "legendari",
+            "creatura", "istantaneo", "stregoneria", "terra", "artefatto", "incantesimo", "leggendari",
+            "mágica instantânea", "feitiço", "terreno", "artefato", "encantamento",
+        ).joinToString("|", prefix = "(?i)(?<![\\p{L}])(", postfix = ")"),
+    )
+
     fun parse(lines: List<OcrLine>): CardText {
         val sorted = lines.sortedBy { it.y }
 

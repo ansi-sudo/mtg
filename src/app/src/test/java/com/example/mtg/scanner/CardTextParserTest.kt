@@ -91,4 +91,36 @@ class CardTextParserTest {
         assertTrue(CardTextParser.nameSimilarity("Counterspell", "Lightning Bolt") < 0.5)
         assertEquals(1.0, CardTextParser.nameSimilarity("Delver of Secrets", "Delver of Secrets // Insectile Aberration"), 0.0)
     }
+
+    @Test
+    fun `card with a collector line counts as a card`() {
+        val lines = listOf(
+            line("Ragavan, Nimble Pilferer", 0.35f, 0.06f),
+            line("R 0138", 0.1f, 0.93f),
+            line("MH2 · EN Simon Dominic", 0.3f, 0.96f),
+        )
+        assertTrue(CardTextParser.looksLikeCard(lines))
+    }
+
+    @Test
+    fun `old card needs a type line`() {
+        val withType = listOf(
+            line("Serra Angel", 0.3f, 0.06f),
+            line("Summon Angel", 0.3f, 0.57f),
+            line("Flying, vigilance", 0.4f, 0.68f),
+        )
+        assertTrue(CardTextParser.looksLikeCard(withType))
+        assertTrue(CardTextParser.looksLikeCard(withType.drop(1) + line("Kreatur — Engel", 0.3f, 0.57f) + withType.first()))
+    }
+
+    @Test
+    fun `text that is not a card is ignored`() {
+        val bookPage = listOf(
+            line("Chapter Seven", 0.3f, 0.06f),
+            line("It was a dark and stormy night", 0.5f, 0.5f),
+            line("and the rain fell in torrents", 0.5f, 0.6f),
+        )
+        assertEquals(false, CardTextParser.looksLikeCard(bookPage))
+        assertEquals(false, CardTextParser.looksLikeCard(listOf(line("Lightning Bolt", 0.3f, 0.06f))))
+    }
 }
