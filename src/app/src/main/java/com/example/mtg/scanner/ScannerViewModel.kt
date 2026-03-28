@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.scryfall.ScryfallClient
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,11 +54,15 @@ data class ScannerUiState(
  * so holding a card still doesn't add it 10 times. To add a second copy: move it out and back in.
  * A key that failed isn't retried for a few seconds.
  */
+enum class ScanEvent { Added, Failed }
+
 class ScannerViewModel(
     private val scryfall: ScryfallClient = ScryfallClient(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ScannerUiState())
+    private val _events = Channel<ScanEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()
 
     private var candidateKey: String? = null
@@ -104,14 +110,17 @@ class ScannerViewModel(
             if (card == null) {
                 recentFailures[key] = SystemClock.elapsedRealtime()
                 _state.update { it.copy(status = ScanStatus.NotFound) }
+                _events.send(ScanEvent.Failed)
                 return
             }
             lockedKey = key
             addToSession(card, exact = byNumber != null)
+            _events.send(ScanEvent.Added)
             _state.update { it.copy(status = ScanStatus.Added(card, byNumber != null)) }
         } catch (e: IOException) {
             recentFailures[key] = SystemClock.elapsedRealtime()
             _state.update { it.copy(status = ScanStatus.Error("Network error. Are you online?")) }
+            _events.send(ScanEvent.Failed)
         }
     }
 

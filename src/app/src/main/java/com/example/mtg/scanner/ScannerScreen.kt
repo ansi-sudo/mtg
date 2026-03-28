@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.platform.LocalContext
@@ -105,7 +107,8 @@ fun ScannerScreen(viewModel: ScannerViewModel = viewModel()) {
     )
     Box(Modifier.fillMaxSize()) {
         CameraPreview(onLines = viewModel::onFrame, torchOn = state.torchOn)
-        GuideOverlay(Modifier.fillMaxSize())
+        val flash = rememberScanFeedback(viewModel.events)
+        GuideOverlay(flash, Modifier.fillMaxSize())
         FilterChip(
             selected = state.foilMode,
             onClick = viewModel::toggleFoilMode,
@@ -176,21 +179,54 @@ private fun CameraPreview(onLines: (List<OcrLine>) -> Unit, torchOn: Boolean) {
 
 // Dark outside, card shaped hole in the middle. Same rect the analyzer uses (GuideFrame).
 @Composable
-private fun GuideOverlay(modifier: Modifier = Modifier) {
+private fun GuideOverlay(flash: ScanFlash, modifier: Modifier = Modifier) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     Canvas(modifier) {
+        val glow = flash.glow.value
         val r = GuideFrame.rectIn(size.width, size.height)
         val corner = CornerRadius(r.width() * 0.05f)
+        val topLeft = Offset(r.left, r.top)
+        val guideSize = Size(r.width(), r.height())
         val hole = Path().apply {
             addRoundRect(RoundRect(r.left, r.top, r.right, r.bottom, corner))
         }
         clipPath(hole, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.45f)) }
+        if (glow > 0f) {
+            drawRoundRect(primary.copy(alpha = 0.35f * glow), topLeft, guideSize, corner)
+            val spread = 10.dp.toPx() * glow
+            drawRoundRect(
+                color = primary.copy(alpha = 0.5f * glow),
+                topLeft = Offset(r.left - spread / 2, r.top - spread / 2),
+                size = Size(r.width() + spread, r.height() + spread),
+                cornerRadius = CornerRadius(corner.x + spread / 2),
+                style = Stroke(width = spread),
+            )
+        }
         drawRoundRect(
             color = Color.White,
-            topLeft = Offset(r.left, r.top),
-            size = Size(r.width(), r.height()),
+            topLeft = topLeft,
+            size = guideSize,
             cornerRadius = corner,
-            style = Stroke(width = 3.dp.toPx()),
+            style = Stroke(width = 3.dp.toPx() + 2.dp.toPx() * glow),
         )
+        // tick in the middle, pops in with a spring
+        val tickAlpha = (glow / 0.35f).coerceIn(0f, 1f)
+        if (tickAlpha > 0f) {
+            val c = Offset(r.centerX(), r.centerY())
+            val radius = 36.dp.toPx() * flash.pop.value
+            drawCircle(primary.copy(alpha = tickAlpha), radius = radius, center = c)
+            val tick = Path().apply {
+                moveTo(c.x - 0.42f * radius, c.y + 0.02f * radius)
+                lineTo(c.x - 0.12f * radius, c.y + 0.32f * radius)
+                lineTo(c.x + 0.45f * radius, c.y - 0.28f * radius)
+            }
+            drawPath(
+                tick,
+                onPrimary.copy(alpha = tickAlpha),
+                style = Stroke(width = 0.16f * radius, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
     }
 }
 
