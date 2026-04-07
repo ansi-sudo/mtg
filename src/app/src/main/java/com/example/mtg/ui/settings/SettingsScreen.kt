@@ -54,10 +54,15 @@ import com.example.mtg.ui.theme.seededColorScheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}, onScanning: () -> Unit = {}) {
     val dark = ThemeSettings.mode.isDark()
     SubPage("Settings", onBack) {
-        SegmentedGroup(listOf(SegmentedEntry("Pages", "What each page shows", R.drawable.ic_home, onClick = onPages)))
+        SegmentedGroup(
+            listOf(
+                SegmentedEntry("Pages", "What each page shows", R.drawable.ic_home, onClick = onPages),
+                SegmentedEntry("Scanning", "Sound and vibration", R.drawable.ic_document_scanner, onClick = onScanning),
+            ),
+        )
         SubPageSection("Mode")
         ModeButtons(ThemeSettings.mode, ThemeSettings::chooseMode)
         SubPageSection("Colors")

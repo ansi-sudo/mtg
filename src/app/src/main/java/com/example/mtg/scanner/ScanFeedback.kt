@@ -16,14 +16,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.example.mtg.data.settings.ScanSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-
-/*
- * What you feel/hear/see when a card is added: a double click vibration, a short beep (only
- * when the ringer is on) and the guide frame glowing with a tick popping in the middle.
- * A miss gets a reject haptic. Holding the phone over a stack you don't want to look at the screen.
- */
 
 internal class ScanFlash {
     val glow = Animatable(0f)
@@ -42,8 +37,8 @@ internal fun rememberScanFeedback(events: Flow<ScanEvent>): ScanFlash {
         events.collect { event ->
             when (event) {
                 ScanEvent.Added -> {
-                    buzz(context) ?: view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                    if (ringerOn(context)) tones?.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                    if (ScanSettings.vibrate) buzz(context) ?: view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    if (ScanSettings.sound && ringerOn(context)) tones?.startTone(ToneGenerator.TONE_PROP_ACK, 150)
                     launch {
                         flash.glow.snapTo(1f)
                         flash.glow.animateTo(0f, tween(durationMillis = 900))
@@ -53,7 +48,7 @@ internal fun rememberScanFeedback(events: Flow<ScanEvent>): ScanFlash {
                         flash.pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
                     }
                 }
-                ScanEvent.Failed -> view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+                ScanEvent.Failed -> if (ScanSettings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.REJECT)
             }
         }
     }

@@ -11,6 +11,7 @@ import com.example.mtg.data.LocalStore
 import com.example.mtg.data.life.LifeGameStore
 import com.example.mtg.data.tags.DeckTags
 import com.example.mtg.data.settings.PageSettings
+import com.example.mtg.data.settings.ScanSettings
 import com.example.mtg.data.scryfall.ScryfallClient
 import com.example.mtg.data.settings.ThemeSettings
 import okhttp3.OkHttpClient
@@ -24,6 +25,7 @@ class MtgApplication : Application(), SingletonImageLoader.Factory {
         LifeGameStore.init(this)
         DeckTags.init(this)
         PageSettings.init(this)
+        ScanSettings.init(this)
         AppData.init(this)
     }
 

@@ -58,6 +58,7 @@ import com.example.mtg.ui.home.HomeScreen
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.search.SearchScreen
 import com.example.mtg.ui.settings.PageSettingsScreen
+import com.example.mtg.ui.settings.ScanSettingsScreen
 import com.example.mtg.ui.settings.SettingsScreen
 import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
@@ -90,6 +91,7 @@ sealed interface Route {
     data object NewPlace : Route
     data object Settings : Route
     data object PagesSettings : Route
+    data object ScanningSettings : Route
     data object About : Route
     data object LifeCounter : Route
 }
@@ -238,9 +240,10 @@ fun AppNavigation() {
                         entry<Route.LifeCounter> { Page { Box(Modifier.systemBarsPadding()) { LifeCounterScreen() } } }
                         entry<Route.Scanner> { Page { Box(Modifier.statusBarsPadding()) { ScannerScreen() } } }
                         entry<Route.Settings> {
-                            Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }) }
+                            Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }, onScanning = { backStack.add(Route.ScanningSettings) }) }
                         }
                         entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { back() }) } }
+                        entry<Route.ScanningSettings> { Page { ScanSettingsScreen(onBack = { back() }) } }
                         entry<Route.About> { Page { AboutScreen(onBack = { back() }) } }
                         entry<Route.CardDetail>(metadata = CardPageTransitions) { route ->
                             // after process death only the id survives, so the card may have to be fetched again
