@@ -69,4 +69,47 @@ class LifeGameTest {
     fun blankNamesAreIgnored() {
         assertEquals("Player 1", game.rename(0, "   ").player(0)!!.name)
     }
+
+    @Test
+    fun formatCarriesOverToNewGamesUnlessChanged() {
+        val standard = LifeGame.newGame(2, 20, format = LifeFormat.Standard)
+        assertEquals(LifeFormat.Standard, standard.restart().format)
+        assertEquals(LifeFormat.Standard, LifeGame.newGame(3, 20, standard).format)
+        assertEquals(LifeFormat.Commander, LifeGame.newGame(4, 40, standard, LifeFormat.Commander).format)
+    }
+
+    @Test
+    fun concedingKnocksAPlayerOutUntilUndone() {
+        val g = game.toggleConcede(0)
+        assertEquals("Conceded", g.outReason(g.player(0)!!))
+        assertNull(g.toggleConcede(0).let { it.outReason(it.player(0)!!) })
+    }
+
+    @Test
+    fun drainTakesFromEachOpponentStillInAndGivesItAll() {
+        val g = game.changeLife(3, -40, 0).drain(0, 2, 10)
+        assertEquals(44, g.player(0)!!.life)
+        assertEquals(38, g.player(1)!!.life)
+        assertEquals(0, g.player(3)!!.life)
+    }
+
+    @Test
+    fun flippingTurnsAPanelRoundAndSurvivesANewGame() {
+        val g = game.toggleFlip(2)
+        assertEquals(true, g.player(2)!!.flipped)
+        assertEquals(true, g.restart().player(2)!!.flipped)
+        assertEquals(false, g.toggleFlip(2).player(2)!!.flipped)
+    }
+
+    @Test
+    fun undoDescribesWhatItTakesAway() {
+        val named = game.rename(0, "Tom").rename(1, "David")
+        assertEquals("Tom −3", describeUndo(named.changeLife(0, -3, 0), named))
+        assertEquals("Tom −1 · David +2", describeUndo(named.changeLife(0, -1, 0).changeLife(1, 2, 0), named))
+        assertEquals("life changes for 4 players", describeUndo(named.changeEveryone(1, 0), named))
+        assertEquals("Tom conceding", describeUndo(named.toggleConcede(0), named))
+        assertEquals("Tom's colour", describeUndo(named.recolor(0, 9), named))
+        assertEquals("new game", describeUndo(LifeGame.newGame(2, 20), named))
+        assertNull(describeUndo(named, named))
+    }
 }
