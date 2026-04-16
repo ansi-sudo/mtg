@@ -32,6 +32,7 @@ import com.example.mtg.R
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.Rarity
+import com.example.mtg.data.settings.PageSettings
 import com.example.mtg.ui.components.ActionSheet
 import com.example.mtg.ui.components.ManaSymbol
 import java.io.Serializable
@@ -77,7 +78,7 @@ data class SearchFilters(
     val activeCount: Int
         get() = listOf(
             colors.isNotEmpty() || colorless, types.isNotEmpty(), rarities.isNotEmpty(),
-            manaValues.isNotEmpty(), format != null,
+            manaValues.isNotEmpty(), format != null, ownedOnly != PageSettings.searchOwnedFirst.value,
         ).count { it }
 
     private fun MutableList<String>.anyOf(parts: List<String>) {
@@ -87,7 +88,7 @@ data class SearchFilters(
     companion object {
         const val MAX_MV = 7
 
-        fun default() = SearchFilters()
+        fun default() = SearchFilters(ownedOnly = PageSettings.searchOwnedFirst.value)
     }
 }
 

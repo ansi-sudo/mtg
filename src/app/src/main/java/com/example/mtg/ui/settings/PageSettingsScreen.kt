@@ -28,7 +28,6 @@ import com.example.mtg.R
 import com.example.mtg.data.settings.PageSettings
 import com.example.mtg.ui.components.SubPage
 
-// Switches for the sections of each page, grouped per page
 @Composable
 fun PageSettingsScreen(onBack: () -> Unit) {
     SubPage(title = "Pages", onBack = onBack) {
@@ -40,6 +39,9 @@ fun PageSettingsScreen(onBack: () -> Unit) {
                 SwitchRow("Decks in progress", "Dream decks closest to finished", PageSettings.homeDecksInProgress),
                 SwitchRow("Most valuable", "Your three most valuable cards", PageSettings.homeMostValuable),
             )
+        }
+        PageGroup("Search", R.drawable.ic_search) {
+            listOf(SwitchRow("Start with your cards", "Open with Owned on instead of every Magic card", PageSettings.searchOwnedFirst))
         }
         PageGroup("Deck page", R.drawable.ic_playing_cards) {
             listOf(
