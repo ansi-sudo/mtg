@@ -10,18 +10,17 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * The current game, saved on every change so it survives leaving the app (phone locks,
- * someone checks a card...). The undo stack is memory only.
- */
 object LifeGameStore {
     private const val PREFS = "life_counter"
     private const val KEY_GAME = "game"
     private const val MAX_UNDO = 200
+    private const val KEY_RECENT = "recent_names"
+    private const val KEY_GROUPS = "groups"
+    private const val MAX_RECENT = 12
 
     private var prefs: SharedPreferences? = null
 
-    var game by mutableStateOf(LifeGame.newGame(2, 20))
+    var game by mutableStateOf(LifeGame.newGame(4, 40))
         private set
 
     private val undoStack = mutableStateListOf<LifeGame>()
@@ -35,6 +34,12 @@ object LifeGameStore {
             runCatching { game = fromJson(JSONObject(json)) }
                 .onFailure { Log.w("LifeGameStore", "Couldn't read the saved game; starting fresh", it) }
         }
+        runCatching {
+            p.getString(KEY_RECENT, null)?.let { JSONArray(it) }?.let { a -> recentNames.addAll((0 until a.length()).map { a.getString(it) }) }
+            p.getString(KEY_GROUPS, null)?.let { JSONArray(it) }?.objects()?.forEach { g ->
+                groups += PlayerGroup(g.getString("name"), g.getJSONArray("players").objects().map { GroupMember(it.getString("name"), it.optInt("color")) })
+            }
+        }.onFailure { Log.w("LifeGameStore", "Couldn't read saved names and groups", it) }
     }
 
     fun update(change: (LifeGame) -> LifeGame) {
@@ -45,9 +50,12 @@ object LifeGameStore {
         set(next)
     }
 
-    fun undo() {
-        if (undoStack.isEmpty()) return
-        set(undoStack.removeAt(undoStack.lastIndex))
+    fun undo(): String? {
+        if (undoStack.isEmpty()) return null
+        val undone = game
+        val restored = undoStack.removeAt(undoStack.lastIndex)
+        set(restored)
+        return describeUndo(undone, restored)
     }
 
     private fun set(next: LifeGame) {
@@ -55,14 +63,52 @@ object LifeGameStore {
         prefs?.edit()?.putString(KEY_GAME, toJson(next).toString())?.apply()
     }
 
+
+    val recentNames = mutableStateListOf<String>()
+
+    val groups = mutableStateListOf<PlayerGroup>()
+
+    fun rememberNames(names: List<String>) {
+        val clean = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean.isEmpty()) return
+        val rest = recentNames.filter { it !in clean }
+        recentNames.clear()
+        recentNames.addAll((clean + rest).take(MAX_RECENT))
+        prefs?.edit()?.putString(KEY_RECENT, JSONArray(recentNames.toList()).toString())?.apply()
+    }
+
+    fun saveGroup(group: PlayerGroup) {
+        val at = groups.indexOfFirst { it.name.equals(group.name, ignoreCase = true) }
+        if (at >= 0) groups[at] = group else groups += group
+        saveGroups()
+    }
+
+    fun deleteGroup(group: PlayerGroup) {
+        groups.remove(group)
+        saveGroups()
+    }
+
+    private fun saveGroups() {
+        val json = JSONArray(groups.map { g ->
+            JSONObject().apply {
+                put("name", g.name)
+                put("players", JSONArray(g.players.map { JSONObject().apply { put("name", it.name); put("color", it.color) } }))
+            }
+        })
+        prefs?.edit()?.putString(KEY_GROUPS, json.toString())?.apply()
+    }
+
     private fun toJson(g: LifeGame) = JSONObject().apply {
         put("startingLife", g.startingLife)
+        put("format", g.format.name)
         put("players", JSONArray(g.players.map { p ->
             JSONObject().apply {
                 put("id", p.id)
                 put("name", p.name)
                 put("color", p.color)
                 put("life", p.life)
+                put("conceded", p.conceded)
+                if (p.flipped) put("flipped", true)
             }
         }))
         put("history", JSONArray(g.history.map { e ->
@@ -82,9 +128,11 @@ object LifeGameStore {
                 name = p.getString("name"),
                 color = p.optInt("color"),
                 life = p.getInt("life"),
+                conceded = p.optBoolean("conceded"),
+                flipped = p.optBoolean("flipped"),
             )
         }
-        val history = json.optJSONArray("history")?.objects()?.mapNotNull { e ->
+        val history = json.optJSONArray("history")?.objects()?.filter { it.optString("kind", "Life") == "Life" }?.mapNotNull { e ->
             runCatching {
                 LifeEvent(
                     playerId = e.getInt("player"),
@@ -94,8 +142,17 @@ object LifeGameStore {
                 )
             }.getOrNull()
         }.orEmpty()
-        return LifeGame(players = players, startingLife = json.getInt("startingLife"), history = history)
+        return LifeGame(
+            players = players,
+            startingLife = json.getInt("startingLife"),
+            format = runCatching { LifeFormat.valueOf(json.optString("format")) }.getOrDefault(LifeFormat.Commander),
+            history = history,
+        )
     }
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 }
+
+data class GroupMember(val name: String, val color: Int)
+
+data class PlayerGroup(val name: String, val players: List<GroupMember>)

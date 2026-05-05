@@ -56,6 +56,7 @@ import com.example.mtg.ui.decks.DecksScreen
 import com.example.mtg.ui.decks.NewDeckScreen
 import com.example.mtg.ui.home.HomeScreen
 import com.example.mtg.ui.life.LifeCounterScreen
+import com.example.mtg.ui.life.LifeSetupScreen
 import com.example.mtg.ui.search.SearchScreen
 import com.example.mtg.ui.settings.PageSettingsScreen
 import com.example.mtg.ui.settings.ScanSettingsScreen
@@ -93,7 +94,8 @@ sealed interface Route {
     data object PagesSettings : Route
     data object ScanningSettings : Route
     data object About : Route
-    data object LifeCounter : Route
+    data object LifeSetup : Route
+    data class LifeCounter(val pickFirst: Boolean = false) : Route
 }
 
 private data class TabItem(val tab: Route.Tab, val label: String, val icon: Int, val selectedIcon: Int)
@@ -113,7 +115,7 @@ fun AppNavigation() {
     val current = backStack.last()
     val currentTab = backStack.lastOrNull { it is Route.Tab } as? Route.Tab ?: Route.Home
     // life counter and new place take the whole screen, no bottom bar
-    val showBar = current !is Route.LifeCounter && current !is Route.NewPlace
+    val showBar = current !is Route.LifeCounter && current !is Route.LifeSetup && current !is Route.NewPlace
 
     fun selectTab(tab: Route.Tab) {
         val onTab = backStack.lastOrNull { it is Route.Tab } as? Route.Tab ?: Route.Home
@@ -163,7 +165,7 @@ fun AppNavigation() {
                                     onOpenCollection = { selectTab(Route.Collection) },
                                     onOpenDecks = { selectTab(Route.Decks) },
                                     onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
-                                    onLifeCounter = { backStack.add(Route.LifeCounter) },
+                                    onLifeCounter = { backStack.add(Route.LifeSetup) },
                                 )
                             }
                         }
@@ -190,7 +192,7 @@ fun AppNavigation() {
                         entry<Route.User>(metadata = TabTransitions) {
                             Page {
                                 UserScreen(
-                                    onLifeClick = { backStack.add(Route.LifeCounter) },
+                                    onLifeClick = { backStack.add(Route.LifeSetup) },
                                     onScanClick = { backStack.add(Route.Scanner) },
                                     onSettingsClick = { backStack.add(Route.Settings) },
                                     onAboutClick = { backStack.add(Route.About) },
@@ -237,7 +239,24 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.LifeCounter> { Page { Box(Modifier.systemBarsPadding()) { LifeCounterScreen() } } }
+                        entry<Route.LifeSetup> {
+                            Page {
+                                LifeSetupScreen(
+                                    onBack = { back() },
+                                    onStart = { pickFirst -> backStack[backStack.lastIndex] = Route.LifeCounter(pickFirst) },
+                                )
+                            }
+                        }
+                        entry<Route.LifeCounter> { route ->
+                            Page {
+                                Box(Modifier.systemBarsPadding()) {
+                                    LifeCounterScreen(
+                                        pickFirstOnStart = route.pickFirst,
+                                        onNewGame = { backStack[backStack.lastIndex] = Route.LifeSetup },
+                                    )
+                                }
+                            }
+                        }
                         entry<Route.Scanner> { Page { Box(Modifier.statusBarsPadding()) { ScannerScreen() } } }
                         entry<Route.Settings> {
                             Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }, onScanning = { backStack.add(Route.ScanningSettings) }) }

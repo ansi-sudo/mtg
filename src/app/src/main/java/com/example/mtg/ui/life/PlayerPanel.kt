@@ -53,9 +53,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 val PlayerColors = listOf(
-    Color(0xFF7C4DFF), Color(0xFFFF7043), Color(0xFF26A69A), Color(0xFFEC407A),
-    Color(0xFF42A5F5), Color(0xFF9CCC65),
+    Color(0xFFB23A48),
+    Color(0xFF1F6FB2),
+    Color(0xFF2E7D4F),
+    Color(0xFF6A4BB0),
+    Color(0xFFC0700F),
+    Color(0xFF14837F),
+    Color(0xFFAD3F7C),
+    Color(0xFF4F5B6B),
+    Color(0xFFD84315),
+    Color(0xFF8D7B10),
+    Color(0xFF558B2F),
+    Color(0xFF3949AB),
+    Color(0xFF8E24AA),
+    Color(0xFF795548),
+    Color(0xFF7B1F3A),
+    Color(0xFF263859),
 )
+
+fun playerColor(index: Int): Color = PlayerColors[index.mod(PlayerColors.size)]
 
 // Like Modifier.rotate, but for 90/270 the child is measured with width and height swapped,
 // so the text inside lays out for the rotated panel instead of being squashed.
@@ -95,7 +111,7 @@ internal fun PlayerPanel(
         modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(24.dp))
-            .background(if (out) Color.DarkGray else PlayerColors[player.color % PlayerColors.size])
+            .background(if (out) Color.DarkGray else playerColor(player.color))
             .border(ring, Color.White, RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center,
     ) {
