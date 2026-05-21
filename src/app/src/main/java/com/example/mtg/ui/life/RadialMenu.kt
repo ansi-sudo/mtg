@@ -2,8 +2,11 @@ package com.example.mtg.ui.life
 
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,42 +40,54 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.mtg.R
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
-/*
- * Centre button of the life counter.
- *  - tap: opens the game menu
- *  - hold: actions pop out in a circle around the button, slide your finger onto one and let go.
- *    Let go anywhere else = nothing happens. Once open you can also just tap an action.
- *
- * Positions are offsets from the centre of the screen, first action straight up, then clockwise.
- */
+private enum class Press { Tap, Flick, Hold, Cancelled }
 
-internal class RadialAction(val label: String, @DrawableRes val icon: Int, val run: () -> Unit)
+internal class RadialAction(val label: String, @param:DrawableRes val icon: Int, val run: () -> Unit)
 
 private val ButtonSize = 64.dp
 private val ItemSize = 64.dp
-private val ItemWidth = 112.dp
 private val Radius = 112.dp
 private val HitRadius = 44.dp
+private val FlickDistance = 28.dp
 
-private fun angle(i: Int, count: Int) = -PI / 2 + 2 * PI * i / count
+private fun angle(i: Int, count: Int, facing: Int) = -PI / 2 + 2 * PI * i / count + facing * PI / 180
+
+internal fun sideOf(v: Offset, twoPlayers: Boolean): Int = when {
+    twoPlayers || abs(v.y) >= abs(v.x) -> if (v.y >= 0f) 0 else 180
+    v.x > 0f -> 270
+    else -> 90
+}
 
 @Composable
 internal fun BoxScope.CentreButtonWithRadial(
+    centreX: Dp,
+    centreY: Dp,
     open: Boolean,
     hovered: Int?,
+    facing: Int,
+    twoPlayers: Boolean,
     actions: List<RadialAction>,
     onOpenChange: (Boolean) -> Unit,
     onHover: (Int?) -> Unit,
-    onMenu: () -> Unit,
+    onMenu: (facing: Int?) -> Unit,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -82,11 +99,12 @@ internal fun BoxScope.CentreButtonWithRadial(
     )
     val centres = with(density) {
         actions.indices.map { i ->
-            val a = angle(i, actions.size)
+            val a = angle(i, actions.size, facing)
             Offset((Radius.toPx() * cos(a)).toFloat(), (Radius.toPx() * sin(a)).toFloat())
         }
     }
     val hitPx = with(density) { HitRadius.toPx() }
+    val flickPx = with(density) { FlickDistance.toPx() }
 
     fun choose(i: Int) {
         onOpenChange(false)
@@ -110,14 +128,16 @@ internal fun BoxScope.CentreButtonWithRadial(
                 highlighted = hovered == i,
                 onClick = { choose(i) },
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .align(Alignment.TopStart)
+                    .offset(x = centreX - ItemWidth / 2, y = centreY - ItemSize / 2)
                     .graphicsLayer {
                         translationX = centres[i].x * progress
-                        // the label hangs under the circle, shift so the circle is on the radius
-                        translationY = centres[i].y * progress + (size.height - ItemSize.toPx()) / 2
+                        translationY = centres[i].y * progress
                         scaleX = progress.coerceAtLeast(0f)
                         scaleY = progress.coerceAtLeast(0f)
                         alpha = progress.coerceIn(0f, 1f)
+                        rotationZ = facing.toFloat()
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, ItemSize.toPx() / 2 / size.height)
                     },
             )
         }
@@ -129,35 +149,50 @@ internal fun BoxScope.CentreButtonWithRadial(
     val latestHover by rememberUpdatedState(onHover)
     val latestMenu by rememberUpdatedState(onMenu)
     val latestCentres by rememberUpdatedState(centres)
+    val latestTwoPlayers by rememberUpdatedState(twoPlayers)
     Box(
         Modifier
-            .align(Alignment.Center)
+            .align(Alignment.TopStart)
+            .offset(x = centreX - ButtonSize / 2, y = centreY - ButtonSize / 2)
             .size(ButtonSize)
             .background(scheme.primary, CircleShape)
             .border(3.dp, Color.Black, CircleShape)
+            .semantics {
+                role = Role.Button
+                contentDescription = "Life counter menu"
+                onClick(label = "Open menu") { onMenu(null); true }
+                onLongClick(label = "Quick actions") { onOpenChange(true); true }
+            }
             .pointerInput(actions.size) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    // released before the long press timeout = tap
-                    val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    var travel = Offset.Zero
+                    val press = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Press.Cancelled
+                            travel = change.position - down.position
                             if (!change.pressed) {
                                 change.consume()
-                                return@withTimeoutOrNull true
+                                return@withTimeoutOrNull if (travel.getDistance() > flickPx) Press.Flick else Press.Tap
                             }
                         }
-                        @Suppress("UNREACHABLE_CODE") false
-                    }
-                    if (tapped == true) {
-                        if (currentOpen) {
-                            latestOpenChange(false); latestHover(null)
-                        } else {
-                            latestMenu()
+                        @Suppress("UNREACHABLE_CODE") Press.Cancelled
+                    } ?: Press.Hold
+                    when (press) {
+                        Press.Cancelled -> return@awaitEachGesture
+                        Press.Tap, Press.Flick -> {
+                            if (currentOpen) {
+                                latestOpenChange(false); latestHover(null)
+                            } else if (press == Press.Flick) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                latestMenu(sideOf(travel, latestTwoPlayers))
+                            } else {
+                                latestMenu(null)
+                            }
+                            return@awaitEachGesture
                         }
-                        return@awaitEachGesture
+                        Press.Hold -> Unit
                     }
-                    if (tapped == false) return@awaitEachGesture
 
                     latestOpenChange(true)
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -185,12 +220,14 @@ internal fun BoxScope.CentreButtonWithRadial(
     ) {
         Icon(
             painterResource(if (open) R.drawable.ic_close else R.drawable.ic_more_horiz),
-            contentDescription = "Menu",
+            contentDescription = null,
             tint = scheme.onPrimary,
             modifier = Modifier.size(30.dp),
         )
     }
 }
+
+private val ItemWidth = 112.dp
 
 @Composable
 private fun RadialItem(action: RadialAction, highlighted: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -207,7 +244,7 @@ private fun RadialItem(action: RadialAction, highlighted: Boolean, onClick: () -
                 .graphicsLayer { scaleX = grow; scaleY = grow }
                 .background(if (highlighted) scheme.primary else Color(0xFF1E1E1E), CircleShape)
                 .border(2.dp, if (highlighted) scheme.primary else Color.White, CircleShape)
-                .clickable(onClick = onClick),
+                .clickable(onClickLabel = action.label, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -227,6 +264,59 @@ private fun RadialItem(action: RadialAction, highlighted: Boolean, onClick: () -
             modifier = Modifier
                 .background(Color.Black.copy(alpha = 0.7f), CircleShape)
                 .padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+private const val UNLOCK_MS = 900
+
+@Composable
+internal fun BoxScope.LockButton(centreX: Dp, centreY: Dp, onUnlock: () -> Unit) {
+    val view = LocalView.current
+    val scheme = MaterialTheme.colorScheme
+    val hold = remember { Animatable(0f) }
+    val latestUnlock by rememberUpdatedState(onUnlock)
+    Box(
+        Modifier
+            .align(Alignment.TopStart)
+            .offset(x = centreX - ButtonSize / 2, y = centreY - ButtonSize / 2)
+            .size(ButtonSize)
+            .background(Color.Black, CircleShape)
+            .border(3.dp, scheme.primary, CircleShape)
+            .drawBehind {
+                if (hold.value > 0f) drawArc(scheme.primary, -90f, 360f * hold.value, useCenter = true)
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = "Table locked"
+                onLongClick(label = "Unlock") { onUnlock(); true }
+            }
+            .pointerInput(Unit) {
+                coroutineScope {
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        val fill = launch {
+                            hold.animateTo(1f, tween(UNLOCK_MS, easing = LinearEasing))
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            latestUnlock()
+                        }
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        fill.cancel()
+                        launch { hold.animateTo(0f, tween(200)) }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_lock),
+            contentDescription = null,
+            tint = if (hold.value > 0.5f) scheme.onPrimary else Color.White,
+            modifier = Modifier.size(28.dp),
         )
     }
 }

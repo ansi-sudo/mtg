@@ -19,7 +19,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -249,12 +248,7 @@ fun AppNavigation() {
                         }
                         entry<Route.LifeCounter> { route ->
                             Page {
-                                Box(Modifier.systemBarsPadding()) {
-                                    LifeCounterScreen(
-                                        pickFirstOnStart = route.pickFirst,
-                                        onNewGame = { backStack[backStack.lastIndex] = Route.LifeSetup },
-                                    )
-                                }
+                                LifeCounterScreen(onExit = { back() }, pickFirstOnStart = route.pickFirst)
                             }
                         }
                         entry<Route.Scanner> { Page { Box(Modifier.statusBarsPadding()) { ScannerScreen() } } }
