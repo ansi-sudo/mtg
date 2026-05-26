@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.mtg.data.model.ContainerType
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewContainerDialog(onDismiss: () -> Unit, onCreate: (name: String, type: ContainerType) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
@@ -30,6 +28,7 @@ fun NewContainerDialog(onDismiss: () -> Unit, onCreate: (name: String, type: Con
         title = { Text("New place") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Where do these cards physically live?")
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
