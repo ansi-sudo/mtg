@@ -23,7 +23,7 @@ import java.net.URLEncoder
  *  - needs a User-Agent and an Accept header, otherwise requests can get blocked
  *  - asks for 50-100 ms between requests
  *  - /cards/search returns 404 when nothing matches (not an empty list!)
- *  - prices.eur / eur_foil are Cardmarket prices, updated once a day
+ *  - prices.eur / eur_foil are Cardmarket prices, usd / usd_foil TCGplayer, updated once a day
  *
  * Plain HttpURLConnection + org.json for now, no need for retrofit yet.
  */
@@ -225,6 +225,9 @@ class ScryfallClient {
                 }.toMap(),
                 imageBack = backImages?.stringOrNull("normal"),
                 cardmarketUrl = json.optJSONObject("purchase_uris")?.stringOrNull("cardmarket"),
+                priceUsd = prices?.stringOrNull("usd")?.toDoubleOrNull(),
+                priceUsdFoil = (prices?.stringOrNull("usd_foil") ?: prices?.stringOrNull("usd_etched"))?.toDoubleOrNull(),
+                tcgplayerUrl = json.optJSONObject("purchase_uris")?.stringOrNull("tcgplayer"),
                 pricesUpdatedAt = System.currentTimeMillis(),
             )
         }

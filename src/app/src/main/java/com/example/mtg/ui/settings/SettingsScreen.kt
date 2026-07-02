@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.mtg.R
+import com.example.mtg.data.settings.PriceSettings
 import com.example.mtg.data.settings.ThemeMode
 import com.example.mtg.data.settings.ThemePalette
 import com.example.mtg.data.settings.ThemeSettings
@@ -54,12 +55,13 @@ import com.example.mtg.ui.theme.seededColorScheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}, onScanning: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}, onScanning: () -> Unit = {}, onPrices: () -> Unit = {}) {
     val dark = ThemeSettings.mode.isDark()
     SubPage("Settings", onBack) {
         SegmentedGroup(
             listOf(
                 SegmentedEntry("Pages", "What each page shows", R.drawable.ic_home, onClick = onPages),
+                SegmentedEntry("Prices", "${PriceSettings.market.label} · ${PriceSettings.market.currency}", R.drawable.ic_trending_up, onClick = onPrices),
                 SegmentedEntry("Scanning", "Sound and vibration", R.drawable.ic_document_scanner, onClick = onScanning),
             ),
         )

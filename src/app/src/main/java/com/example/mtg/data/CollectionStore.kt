@@ -10,6 +10,8 @@ import com.example.mtg.data.model.Condition
 import com.example.mtg.data.model.ContainerType
 import com.example.mtg.data.model.Finish
 import com.example.mtg.data.model.OwnedCopy
+import com.example.mtg.data.settings.PriceMarket
+import com.example.mtg.data.settings.PriceSettings
 import java.time.LocalDate
 import java.util.UUID
 
@@ -39,10 +41,11 @@ object CollectionStore {
 
     val recentlyAdded: List<OwnedCopy> get() = copies.sortedByDescending { it.addedAt }
     val mostValuable: List<OwnedCopy>
-        get() = copies.sortedByDescending { if (it.finish == Finish.NonFoil) it.card.priceEur else it.card.priceEurFoil ?: it.card.priceEur }
+        get() = copies.sortedByDescending { it.card.price(it.finish) ?: 0.0 }
 
     /** Total value per day, oldest first, last 30 days. */
-    val valueHistory: List<Double> get() = history.map { it.value }
+    val valueHistory: List<Double>
+        get() = history.mapNotNull { if (PriceSettings.market == PriceMarket.Cardmarket) it.value else it.valueUsd }
 
     fun createContainer(name: String, type: ContainerType): CardContainer {
         val container = CardContainer("place-" + UUID.randomUUID(), name.trim(), type)
@@ -120,7 +123,8 @@ object CollectionStore {
     // one snapshot per day, overwritten during the day. Only days the app was opened count.
     fun recordValue() {
         val day = today()
-        val snapshot = ValueSnapshotEntity(day, totalValue)
+        fun total(market: PriceMarket) = copies.sumOf { (it.card.price(it.finish, market) ?: 0.0) * it.quantity }
+        val snapshot = ValueSnapshotEntity(day, total(PriceMarket.Cardmarket), total(PriceMarket.TcgPlayer))
         history.removeAll { it.day == day || it.day < day - 29 }
         history += snapshot
         AppData.write { upsertSnapshot(snapshot) }

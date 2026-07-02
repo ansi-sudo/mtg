@@ -38,17 +38,17 @@ import com.example.mtg.ui.theme.MTGTheme
 
 private const val SCRYFALL_URL = "https://scryfall.com"
 private const val CARDMARKET_URL = "https://www.cardmarket.com/en/Magic"
+private const val TCGPLAYER_URL = "https://www.tcgplayer.com/search/magic/product"
 private const val FAN_CONTENT_POLICY_URL = "https://company.wizards.com/en/legal/fancontentpolicy"
 
 private val libraries = listOf(
-    "Jetpack Compose, AndroidX, CameraX" to "Apache License 2.0",
+    "Jetpack Compose, AndroidX, CameraX, Room" to "Apache License 2.0",
     "Kotlin and kotlinx.coroutines" to "Apache License 2.0",
     "Coil and OkHttp" to "Apache License 2.0",
     "Material Symbols icons" to "Apache License 2.0",
     "ML Kit text recognition" to "ML Kit Terms of Service",
 )
 
-// Credits, privacy and the Fan Content Policy text Wizards asks for
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -77,6 +77,13 @@ fun AboutScreen(onBack: () -> Unit) {
                     "Prices in euros, updated daily via Scryfall",
                     R.drawable.ic_trending_up,
                     onClick = { open(CARDMARKET_URL) },
+                    trailingIcon = R.drawable.ic_open_in_new,
+                ),
+                SegmentedEntry(
+                    "TCGplayer",
+                    "Prices in US dollars, updated daily via Scryfall",
+                    R.drawable.ic_trending_up,
+                    onClick = { open(TCGPLAYER_URL) },
                     trailingIcon = R.drawable.ic_open_in_new,
                 ),
             ),

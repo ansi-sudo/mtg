@@ -9,6 +9,7 @@ import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.db.DeckCardEntity
 import com.example.mtg.data.db.DeckEntity
+import com.example.mtg.data.model.Finish
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckCard
@@ -98,7 +99,7 @@ object DeckStore {
 
     /** What the missing copies would cost at the cheapest known price (the deck's printing). */
     fun missingCost(deck: Deck): Double = deck.cards.sumOf { dc ->
-        (dc.quantity - owned(dc)).coerceAtLeast(0) * (dc.card.priceEur ?: 0.0)
+        (dc.quantity - owned(dc)).coerceAtLeast(0) * (dc.card.price(Finish.NonFoil) ?: 0.0)
     }
 
     /** Plain text list, "4 Lightning Bolt" per line, what most sites can import. */

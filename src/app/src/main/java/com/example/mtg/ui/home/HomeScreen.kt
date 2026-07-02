@@ -205,7 +205,7 @@ private fun CardRow(copies: List<OwnedCopy>, prefix: String, onCardClick: (Card,
             Column(Modifier.width(96.dp).clickable { onCardClick(copy.card, key) }) {
                 CardImage(copy.card, Modifier.sharedCardElement(key), foil = copy.finish != Finish.NonFoil)
                 Text(
-                    formatPriceOrDash(if (copy.finish == Finish.NonFoil) copy.card.priceEur else copy.card.priceEurFoil),
+                    formatPriceOrDash(copy.card.price(copy.finish)),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )

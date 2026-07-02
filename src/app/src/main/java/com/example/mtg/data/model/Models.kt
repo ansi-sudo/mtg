@@ -1,5 +1,8 @@
 package com.example.mtg.data.model
 
+import com.example.mtg.data.settings.PriceMarket
+import com.example.mtg.data.settings.PriceSettings
+
 /*
  * Core data model.
  *
@@ -51,7 +54,6 @@ data class Card(
     val artist: String,
     val imageNormal: String?,
     val imageArtCrop: String?,
-    // TODO prices: EUR only for now (Cardmarket). Maybe USD later?
     val priceEur: Double?,
     val priceEurFoil: Double?,
     /** Per-format legality from Scryfall. A format missing here means "unknown". */
@@ -59,6 +61,9 @@ data class Card(
     /** Image of the back face for double-faced cards (transform, MDFC); null for normal cards. */
     val imageBack: String? = null,
     val cardmarketUrl: String? = null,
+    val priceUsd: Double? = null,
+    val priceUsdFoil: Double? = null,
+    val tcgplayerUrl: String? = null,
     val pricesUpdatedAt: Long = 0,
 ) {
     /**
@@ -74,6 +79,18 @@ data class Card(
                 }
             }
         }
+
+    fun price(finish: Finish, market: PriceMarket = PriceSettings.market): Double? = when (market) {
+        PriceMarket.Cardmarket -> if (finish == Finish.NonFoil) priceEur else priceEurFoil ?: priceEur
+        PriceMarket.TcgPlayer -> if (finish == Finish.NonFoil) priceUsd else priceUsdFoil ?: priceUsd
+    }
+
+    val hasFoil: Boolean get() = priceEurFoil != null || priceUsdFoil != null
+
+    fun marketUrl(market: PriceMarket = PriceSettings.market): String? = when (market) {
+        PriceMarket.Cardmarket -> cardmarketUrl
+        PriceMarket.TcgPlayer -> tcgplayerUrl
+    }
 }
 
 data class OwnedCopy(
@@ -87,7 +104,7 @@ data class OwnedCopy(
     val addedAt: Long = 0,
     val id: Long = 0,
 ) {
-    val value: Double get() = ((if (finish == Finish.NonFoil) card.priceEur else card.priceEurFoil ?: card.priceEur) ?: 0.0) * quantity
+    val value: Double get() = (card.price(finish) ?: 0.0) * quantity
 }
 
 enum class ContainerType(val label: String) {

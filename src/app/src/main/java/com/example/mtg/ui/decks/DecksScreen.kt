@@ -1,6 +1,7 @@
 package com.example.mtg.ui.decks
 
 import com.example.mtg.R
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -239,5 +240,16 @@ internal fun TagEditor(current: List<String>, onAdd: (String) -> Unit, onRemove:
             }
         },
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+    )
+}
+
+internal fun segmentShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = 24.dp
+    val inner = 6.dp
+    return RoundedCornerShape(
+        topStart = if (index == 0) outer else inner,
+        topEnd = if (index == 0) outer else inner,
+        bottomStart = if (index == count - 1) outer else inner,
+        bottomEnd = if (index == count - 1) outer else inner,
     )
 }

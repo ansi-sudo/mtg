@@ -10,6 +10,7 @@ import com.example.mtg.data.scryfall.ScryfallClient
 import com.example.mtg.data.AppData
 import com.example.mtg.data.settings.PageSettings
 import com.example.mtg.data.settings.ScanSettings
+import com.example.mtg.data.settings.PriceSettings
 import com.example.mtg.data.settings.ThemeSettings
 import com.example.mtg.data.life.LifeGameStore
 import com.example.mtg.data.tags.DeckTags
@@ -24,6 +25,7 @@ class MtgApplication : Application(), SingletonImageLoader.Factory {
         ThemeSettings.init(this)
         PageSettings.init(this)
         ScanSettings.init(this)
+        PriceSettings.init(this)
         LifeGameStore.init(this)
     }
 

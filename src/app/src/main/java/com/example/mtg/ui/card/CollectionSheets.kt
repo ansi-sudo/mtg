@@ -81,7 +81,7 @@ fun AddToCollectionSheet(card: Card, onDismiss: () -> Unit, onAdded: (String) ->
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val finishes = listOf(Finish.NonFoil, Finish.Foil)
                 finishes.forEachIndexed { i, option ->
-                    val price = if (option == Finish.NonFoil) card.priceEur else card.priceEurFoil
+                    val price = card.price(option)
                     SegmentedButton(
                         selected = finish == option,
                         onClick = { finish = option },

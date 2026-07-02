@@ -17,15 +17,14 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import java.text.NumberFormat
 import java.util.Currency
+import com.example.mtg.data.settings.PriceMarket
+import com.example.mtg.data.settings.PriceSettings
 
-// Cardmarket prices are always EUR. Format with the phone's locale so it's "12,50 €" in
-// Germany and "€12.50" in English.
-private val euroFormat: NumberFormat = NumberFormat.getCurrencyInstance().apply {
-    currency = Currency.getInstance("EUR")
-}
-
-fun formatPrice(value: Double): String = euroFormat.format(value)
-
+fun formatPrice(value: Double, market: PriceMarket = PriceSettings.market): String =
+    currencyFormats.getOrPut(market) {
+        NumberFormat.getCurrencyInstance().apply { currency = Currency.getInstance(market.currency) }
+    }.format(value)
+private val currencyFormats = mutableMapOf<PriceMarket, NumberFormat>()
 fun formatPriceOrDash(value: Double?): String = value?.let(::formatPrice) ?: "—"
 
 @Composable

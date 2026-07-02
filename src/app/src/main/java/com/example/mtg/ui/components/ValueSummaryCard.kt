@@ -1,5 +1,6 @@
 package com.example.mtg.ui.components
 
+import com.example.mtg.data.settings.PriceSettings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.example.mtg.R
 import kotlin.math.abs
 
-// Total value + change over the stored history (up to 30 days, one value per day).
 @Composable
 fun ValueSummaryCard(
     totalValue: Double,
@@ -46,7 +46,7 @@ fun ValueSummaryCard(
                 )
                 if (!hasTrend) {
                     Text(
-                        "Cardmarket prices · trend starts tomorrow",
+                        "${PriceSettings.market.label} prices · trend starts tomorrow",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )

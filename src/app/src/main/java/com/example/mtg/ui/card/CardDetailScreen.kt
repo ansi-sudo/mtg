@@ -36,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import com.example.mtg.data.settings.PriceSettings
 import com.example.mtg.ui.components.ActionChevron
 import com.example.mtg.ui.components.ActionSheet
 import com.example.mtg.ui.components.ActionSheetHeader
@@ -92,7 +93,7 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
         card = card,
         onDismiss = { menu = false },
         onAddToDeck = { menu = false; toDeck = true },
-        onCardmarket = card.cardmarketUrl?.let { url -> { menu = false; uriHandler.openUri(url) } },
+        onMarket = card.marketUrl()?.let { url -> { menu = false; uriHandler.openUri(url) } },
         onShare = {
             menu = false
             val text = "${card.name} (${card.setCode.uppercase()}) https://scryfall.com/card/${card.setCode}/${card.collectorNumber}"
@@ -146,8 +147,8 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
             DetailLine("Set", "${card.setName} (${card.setCode.uppercase()}) #${card.collectorNumber}")
             DetailLine("Rarity", card.rarity.label)
             DetailLine("Artist", card.artist)
-            DetailLine("Price", formatPriceOrDash(card.priceEur))
-            card.priceEurFoil?.let { DetailLine("Foil", formatPrice(it)) }
+            DetailLine("Price", formatPriceOrDash(card.price(Finish.NonFoil)))
+            if (card.hasFoil) card.price(Finish.Foil)?.let { DetailLine("Foil", formatPrice(it)) }
             if (art != null) {
                 // only shown when an Art Series card exists
                 OutlinedButton(onClick = { viewingArt = true }) {
@@ -168,17 +169,17 @@ private fun CardActionsSheet(
     card: Card,
     onDismiss: () -> Unit,
     onAddToDeck: () -> Unit,
-    onCardmarket: (() -> Unit)?,
+    onMarket: (() -> Unit)?,
     onShare: () -> Unit,
 ) {
-    val count = if (onCardmarket != null) 3 else 2
+    val count = if (onMarket != null) 3 else 2
     ActionSheet(onDismiss) {
         ActionSheetHeader(card.name, "${card.setName} · #${card.collectorNumber} · ${card.rarity.label}") { m ->
             CardImage(card, m)
         }
         ActionSheetRow(0, count, "Add to deck", null, R.drawable.ic_playing_cards, MaterialShapes.Cookie9Sided, onAddToDeck, trailing = { ActionChevron() })
-        if (onCardmarket != null) {
-            ActionSheetRow(1, count, "Cardmarket", card.priceEur?.let { "From ${formatPrice(it)}" }, R.drawable.ic_open_in_new, MaterialShapes.Clover4Leaf, onCardmarket)
+        if (onMarket != null) {
+            ActionSheetRow(1, count, PriceSettings.market.label, card.price(Finish.NonFoil)?.let { "From ${formatPrice(it)}" }, R.drawable.ic_open_in_new, MaterialShapes.Clover4Leaf, onMarket)
         }
         ActionSheetRow(count - 1, count, "Share", null, R.drawable.ic_share, MaterialShapes.Pill, onShare)
     }

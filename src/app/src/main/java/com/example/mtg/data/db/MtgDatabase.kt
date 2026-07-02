@@ -10,6 +10,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.Legality
@@ -42,6 +44,9 @@ data class CardEntity(
     val priceEurFoil: Double?,
     val legalities: String,
     val cardmarketUrl: String?,
+    val priceUsd: Double? = null,
+    val priceUsdFoil: Double? = null,
+    val tcgplayerUrl: String? = null,
     val pricesUpdatedAt: Long,
 )
 
@@ -87,6 +92,7 @@ data class DeckCardEntity(
 data class ValueSnapshotEntity(
     @PrimaryKey val day: Long,
     val value: Double,
+    val valueUsd: Double? = null,
 )
 
 @Dao
@@ -123,7 +129,7 @@ interface MtgDao {
         CardEntity::class, CopyEntity::class, ContainerEntity::class,
         DeckEntity::class, DeckCardEntity::class, ValueSnapshotEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class MtgDatabase : RoomDatabase() {
@@ -131,7 +137,7 @@ abstract class MtgDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): MtgDatabase =
-            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").build()
+            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2).build()
     }
 }
 
@@ -153,6 +159,9 @@ fun Card.toEntity() = CardEntity(
     priceEurFoil = priceEurFoil,
     legalities = legalities.entries.joinToString(";") { "${it.key.name}=${it.value.name}" },
     cardmarketUrl = cardmarketUrl,
+    priceUsd = priceUsd,
+    priceUsdFoil = priceUsdFoil,
+    tcgplayerUrl = tcgplayerUrl,
     pricesUpdatedAt = pricesUpdatedAt,
 )
 
@@ -177,5 +186,18 @@ fun CardEntity.toCard() = Card(
     }.toMap(),
     imageBack = imageBack,
     cardmarketUrl = cardmarketUrl,
+    priceUsd = priceUsd,
+    priceUsdFoil = priceUsdFoil,
+    tcgplayerUrl = tcgplayerUrl,
     pricesUpdatedAt = pricesUpdatedAt,
 )
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cards ADD COLUMN priceUsd REAL")
+        db.execSQL("ALTER TABLE cards ADD COLUMN priceUsdFoil REAL")
+        db.execSQL("ALTER TABLE cards ADD COLUMN tcgplayerUrl TEXT")
+        db.execSQL("UPDATE cards SET pricesUpdatedAt = 0")
+        db.execSQL("ALTER TABLE value_history ADD COLUMN valueUsd REAL")
+    }
+}

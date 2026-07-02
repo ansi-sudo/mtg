@@ -1,5 +1,6 @@
 package com.example.mtg.ui.decks
 
+import com.example.mtg.data.model.Finish
 import com.example.mtg.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -184,7 +185,7 @@ fun DeckScreen(deckId: String, onCardClick: (Card) -> Unit, onBack: () -> Unit) 
                         )
                         if (PageSettings.deckSectionPrices.value) {
                             Text(
-                                formatPrice(cards.sumOf { it.quantity * (it.card.priceEur ?: 0.0) }),
+                                formatPrice(cards.sumOf { it.quantity * (it.card.price(Finish.NonFoil) ?: 0.0) }),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

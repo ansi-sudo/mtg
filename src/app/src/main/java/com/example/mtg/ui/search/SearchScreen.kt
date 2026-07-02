@@ -1,5 +1,6 @@
 package com.example.mtg.ui.search
 
+import com.example.mtg.data.model.Finish
 import com.example.mtg.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,7 @@ fun SearchScreen(onCardClick: (Card, String) -> Unit, viewModel: SearchViewModel
                     card = card,
                     key = "search-${card.id}",
                     count = CollectionStore.copiesOf(card.id).sumOf { it.quantity },
-                    caption = formatPriceOrDash(card.priceEur),
+                    caption = formatPriceOrDash(card.price(Finish.NonFoil)),
                 )
             },
             onClick = { onCardClick(it.card, it.key) },

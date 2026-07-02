@@ -3,6 +3,7 @@ package com.example.mtg.scanner
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mtg.data.model.Finish
 import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.scryfall.ScryfallClient
 import kotlinx.coroutines.Job
@@ -32,7 +33,8 @@ data class SessionEntry(
 ) {
     // foil and non-foil of the same printing are separate rows
     val key: String get() = if (foil) "${card.id}:foil" else card.id
-    val unitPrice: Double? get() = if (foil) card.priceEurFoil ?: card.priceEur else card.priceEur
+    val unitPrice: Double?
+        get() = card.card.price(if (foil) Finish.Foil else Finish.NonFoil) ?: card.card.price(if (foil) Finish.NonFoil else Finish.Foil)
 }
 
 data class ScannerUiState(
