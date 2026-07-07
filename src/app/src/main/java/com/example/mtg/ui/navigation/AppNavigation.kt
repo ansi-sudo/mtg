@@ -1,45 +1,65 @@
 package com.example.mtg.ui.navigation
 
-import com.example.mtg.R
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import com.example.mtg.R
 import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
@@ -63,6 +83,9 @@ import com.example.mtg.ui.settings.ScanSettingsScreen
 import com.example.mtg.ui.settings.SettingsScreen
 import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /*
  * Navigation 3: the back stack is just a list of Route objects that we own.
@@ -147,7 +170,21 @@ fun AppNavigation() {
                     )
                 }
             }
-        }
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = current is Route.Tab,
+                enter = scaleIn() + fadeIn(),
+                exit = scaleOut() + fadeOut(),
+            ) {
+                val action = when (currentTab) {
+                    Route.Collection -> FabAction("New collection", R.drawable.ic_add, Route.NewPlace)
+                    Route.Decks -> FabAction("New deck", R.drawable.ic_add, Route.NewDeck)
+                    else -> FabAction("Scan", R.drawable.ic_document_scanner, Route.Scanner)
+                }
+                ContextFab(currentTab, action, onClick = { backStack.add(action.route) })
+            }
+        },
     ) { padding ->
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -186,7 +223,6 @@ fun AppNavigation() {
                             Page {
                                 DecksScreen(
                                     onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
-                                    onNewDeck = { backStack.add(Route.NewDeck) },
                                 )
                             }
                         }
@@ -317,4 +353,116 @@ private fun Page(content: @Composable () -> Unit) {
             content = content,
         )
     }
+}
+
+// TODO: long press for a menu with more actions?
+private data class FabAction(val label: String, @param:DrawableRes val icon: Int, val route: Route)
+
+@Composable
+private fun ContextFab(tab: Route.Tab, action: FabAction, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val interactions = remember { MutableInteractionSource() }
+    val longClick by rememberUpdatedState(onLongClick)
+    val haptics = LocalHapticFeedback.current
+    val longPressMillis = LocalViewConfiguration.current.longPressTimeoutMillis
+    val held = remember { object { var value = false } }
+    LaunchedEffect(interactions) {
+        interactions.interactions.collectLatest { interaction ->
+            if (interaction !is PressInteraction.Press) return@collectLatest
+            held.value = false
+            val onHold = longClick ?: return@collectLatest
+            delay(longPressMillis)
+            held.value = true
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onHold()
+        }
+    }
+    val progress = remember { FrameSpring(1000f, stiffness = 380f, dampingRatio = 1f) }
+    val width = remember { FrameSpring(0f, stiffness = 500f, dampingRatio = 0.72f) }
+    val swap = remember { object { var index = -1; var from = 1; var current = action; var leaving: FabAction? = null } }
+    val index = tabs.indexOfFirst { it.tab == tab }
+    if (swap.index >= 0 && index != swap.index) swap.from = if (index > swap.index) 1 else -1
+    swap.index = index
+    if (action != swap.current) {
+        swap.leaving = swap.current
+        swap.current = action
+        progress.snapTo(0f)
+        progress.target = 1000f
+    }
+    LaunchedEffect(action) { runFrameSprings(listOf(progress, width)) }
+
+    val leaving = swap.leaving
+    val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val endPad = with(LocalDensity.current) { 4.dp.roundToPx() }
+    ExtendedFloatingActionButton(
+        onClick = { if (held.value) held.value = false else onClick() },
+        interactionSource = interactions,
+    ) {
+        Layout(
+            content = {
+                Box { if (leaving != null) Icon(painterResource(leaving.icon), null) }
+                Box { if (leaving != null) Text(leaving.label, maxLines = 1, softWrap = false) }
+                Icon(painterResource(action.icon), null)
+                Text(action.label, maxLines = 1, softWrap = false)
+            },
+        ) { measurables, constraints ->
+            val loose = Constraints(maxHeight = constraints.maxHeight)
+            val (oldIcon, oldLabel, newIcon, newLabel) = measurables.map { it.measure(loose) }
+            val full = newIcon.width + gap + newLabel.width + endPad
+            if (width.value == 0f) width.snapTo(full.toFloat())
+            width.target = full.toFloat()
+            val height = maxOf(newIcon.height, newLabel.height)
+            layout(width.value.roundToInt().coerceAtLeast(0), height) {
+                val p = progress.value / 1000f
+                val inAlpha = ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                val outAlpha = (1f - p / 0.45f).coerceIn(0f, 1f)
+                val from = swap.from
+                val iconMoves = leaving != null && leaving.icon != action.icon
+                fun Placeable.at(x: Int, shift: Float, fade: Float, scale: Float = 1f, turn: Float = 0f) =
+                    placeWithLayer(x, (height - this.height) / 2) {
+                        translationX = shift; alpha = fade; scaleX = scale; scaleY = scale; rotationZ = turn
+                    }
+                if (iconMoves) {
+                    oldIcon.at(0, 0f, outAlpha, scale = 1f - 0.5f * p, turn = -from * 90f * p)
+                    newIcon.at(0, 0f, inAlpha, scale = 0.5f + 0.5f * p, turn = from * 90f * (1 - p))
+                } else {
+                    newIcon.at(0, 0f, 1f)
+                }
+                val labelX = newIcon.width + gap
+                oldLabel.at(labelX, 0f, outAlpha)
+                newLabel.at(labelX, 0f, inAlpha)
+            }
+        }
+    }
+}
+
+
+private class FrameSpring(initial: Float, private val stiffness: Float, dampingRatio: Float) {
+    private val damping = 2f * dampingRatio * kotlin.math.sqrt(stiffness)
+    var value by mutableFloatStateOf(initial)
+    var target = initial
+    private var velocity = 0f
+    var stiffnessScale = 1f
+
+    val settled get() = kotlin.math.abs(target - value) < 0.5f && kotlin.math.abs(velocity) < 0.5f
+
+    fun snapTo(v: Float) { value = v; target = v; velocity = 0f }
+
+    fun step(dt: Float) {
+        val k = stiffness * stiffnessScale
+        val c = damping * kotlin.math.sqrt(stiffnessScale)
+        velocity += (k * (target - value) - c * velocity) * dt
+        value += velocity * dt
+    }
+}
+
+private suspend fun runFrameSprings(springs: List<FrameSpring>) {
+    var last = -1L
+    while (springs.any { !it.settled }) {
+        withFrameNanos { now ->
+            val dt = if (last < 0) 1f / 60f else ((now - last) / 1e9f).coerceAtMost(1f / 60f)
+            last = now
+            springs.forEach { it.step(dt) }
+        }
+    }
+    springs.forEach { it.snapTo(it.target) }
 }

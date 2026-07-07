@@ -49,7 +49,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +68,7 @@ import com.example.mtg.ui.components.ColorIdentity
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
+fun DecksScreen(onDeckClick: (Deck) -> Unit) {
     val tab = DeckStore.shownStatus.ordinal
     var tagFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val inTab = DeckStore.decks.filter { (it.status ?: DeckStatus.Built) == DeckStore.shownStatus }
@@ -148,12 +147,6 @@ fun DecksScreen(onDeckClick: (Deck) -> Unit, onNewDeck: () -> Unit) {
             }
         }
     }
-    ExtendedFloatingActionButton(
-        onClick = onNewDeck,
-        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-        text = { Text("New deck") },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-    )
     }
 }
 
