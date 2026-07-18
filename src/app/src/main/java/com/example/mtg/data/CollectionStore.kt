@@ -10,40 +10,54 @@ import com.example.mtg.data.model.Condition
 import com.example.mtg.data.model.ContainerType
 import com.example.mtg.data.model.Finish
 import com.example.mtg.data.model.OwnedCopy
+import com.example.mtg.data.model.OwnedPrinting
 import com.example.mtg.data.settings.PriceMarket
 import com.example.mtg.data.settings.PriceSettings
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * Your collection: places (binders, boxes) and the copies in them.
- * Kept in memory as Compose state, every change also goes to the database through AppData.
- * Copies point at cards by id, the cards themselves live in CardCache.
- */
 object CollectionStore {
+    const val MAIN_ID = "main"
+
     private val containerList = mutableStateListOf<CardContainer>()
     private val copyList = mutableStateListOf<CopyEntity>()
     private val history = mutableStateListOf<ValueSnapshotEntity>()
     private var nextCopyId = 1L
 
-    val containers: List<CardContainer> get() = containerList
+    val main = CardContainer(MAIN_ID, "Main collection", ContainerType.Box)
+
+    val containers: List<CardContainer> get() = listOf(main) + containerList
+
+    val userContainers: List<CardContainer> get() = containerList
 
     val copies: List<OwnedCopy> get() = copyList.mapNotNull { it.toCopy() }
 
-    fun container(id: String): CardContainer? = containerList.firstOrNull { it.id == id }
+    fun container(id: String): CardContainer? = if (id == MAIN_ID) main else containerList.firstOrNull { it.id == id }
     fun copiesIn(containerId: String): List<OwnedCopy> = copies.filter { it.containerId == containerId }
     fun copiesOf(cardId: String): List<OwnedCopy> = copies.filter { it.card.id == cardId }
+    fun ownedQuantity(cardId: String): Int = copyList.filter { it.cardId == cardId }.sumOf { it.quantity }
+
+    fun ownedQuantity(cardId: String, foil: Boolean): Int =
+        copyList.filter { it.cardId == cardId && (it.finish != Finish.NonFoil.name) == foil }.sumOf { it.quantity }
 
     val totalCards: Int get() = copyList.sumOf { it.quantity }
     val totalValue: Double get() = copies.sumOf { it.value }
     fun containerValue(containerId: String) = copiesIn(containerId).sumOf { it.value }
     fun containerCount(containerId: String) = copyList.filter { it.containerId == containerId }.sumOf { it.quantity }
 
-    val recentlyAdded: List<OwnedCopy> get() = copies.sortedByDescending { it.addedAt }
-    val mostValuable: List<OwnedCopy>
-        get() = copies.sortedByDescending { it.card.price(it.finish) ?: 0.0 }
+    fun coverOf(containerId: String): Card? = copiesIn(containerId).maxByOrNull { it.card.price(it.finish) ?: 0.0 }?.card
 
-    /** Total value per day, oldest first, last 30 days. */
+    val mostValuable: List<OwnedPrinting>
+        get() = ownedPrintings.sortedByDescending { it.price ?: 0.0 }
+
+    val ownedPrintings: List<OwnedPrinting>
+        get() = copies.groupBy { it.card.id to it.finish }.values.map { group ->
+            OwnedPrinting(group[0].card, group[0].finish, group.sumOf { it.quantity }, group.maxOf { it.addedAt })
+        }
+
+    val recentlyAdded: List<OwnedPrinting>
+        get() = ownedPrintings.sortedByDescending { it.addedAt }
+
     val valueHistory: List<Double>
         get() = history.mapNotNull { if (PriceSettings.market == PriceMarket.Cardmarket) it.value else it.valueUsd }
 
@@ -55,6 +69,7 @@ object CollectionStore {
     }
 
     fun renameContainer(id: String, name: String) {
+        if (id == MAIN_ID) return
         val i = containerList.indexOfFirst { it.id == id }
         val clean = name.trim()
         if (i < 0 || clean.isEmpty()) return
@@ -63,8 +78,8 @@ object CollectionStore {
         AppData.write { upsertContainer(ContainerEntity(renamed.id, renamed.name, renamed.type.name, System.currentTimeMillis())) }
     }
 
-    // deleting a place deletes the cards in it too (no "move to" yet)
     fun deleteContainer(id: String) {
+        if (id == MAIN_ID) return
         containerList.removeAll { it.id == id }
         copyList.removeAll { it.containerId == id }
         AppData.write {
@@ -118,9 +133,24 @@ object CollectionStore {
         recordValue()
     }
 
+    fun moveFinish(cardId: String, toFoil: Boolean): Boolean {
+        val from = copyList
+            .filter { it.cardId == cardId && (it.finish == Finish.NonFoil.name) == toFoil }
+            .maxByOrNull { it.addedAt } ?: return false
+        val card = CardCache.get(cardId) ?: return false
+        add(
+            card = card,
+            containerId = from.containerId,
+            finish = if (toFoil) Finish.Foil else Finish.NonFoil,
+            condition = Condition.entries.firstOrNull { it.name == from.condition } ?: Condition.NearMint,
+            language = from.language,
+        )
+        changeQuantity(from.id, -1)
+        return true
+    }
+
     fun today(): Long = LocalDate.now().toEpochDay()
 
-    // one snapshot per day, overwritten during the day. Only days the app was opened count.
     fun recordValue() {
         val day = today()
         fun total(market: PriceMarket) = copies.sumOf { (it.card.price(it.finish, market) ?: 0.0) * it.quantity }
@@ -151,8 +181,8 @@ object CollectionStore {
             condition = runCatching { Condition.valueOf(condition) }.getOrDefault(Condition.NearMint),
             language = language,
             containerId = containerId,
-            addedAt = addedAt,
             id = id,
+            addedAt = addedAt,
         )
     }
 }

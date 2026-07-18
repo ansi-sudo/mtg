@@ -1,6 +1,5 @@
 package com.example.mtg.ui.card
 
-import com.example.mtg.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,18 +9,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,96 +32,165 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.mtg.R
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
-import androidx.compose.ui.text.style.TextAlign
 import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.CardContainer
 import com.example.mtg.data.model.Condition
+import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.data.model.Finish
 import com.example.mtg.ui.collection.NewContainerDialog
+import com.example.mtg.ui.collection.icon
+import com.example.mtg.ui.components.ActionSheet
+import com.example.mtg.ui.components.ActionSheetHeader
+import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.formatPriceOrDash
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+internal object LastPlace {
+    var id: String? = null
+
+    fun validId(): String = id?.takeIf { CollectionStore.container(it) != null } ?: CollectionStore.MAIN_ID
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AddToCollectionSheet(card: Card, onDismiss: () -> Unit, onAdded: (String) -> Unit) {
-    var placeId by remember { mutableStateOf(CollectionStore.containers.firstOrNull()?.id) }
-    var finish by remember { mutableStateOf(Finish.NonFoil) }
+fun AddToCollectionSheet(card: Card, defaultFinish: Finish, onDismiss: () -> Unit, onAdded: (String) -> Unit) {
+    var placeId by remember { mutableStateOf(LastPlace.validId()) }
+    var finish by remember { mutableStateOf(defaultFinish) }
     var condition by remember { mutableStateOf(Condition.NearMint) }
     var quantity by remember { mutableIntStateOf(1) }
-    var creating by remember { mutableStateOf(false) }
+    val price = card.price(finish)
 
+    ActionSheet(onDismiss) {
+        ActionSheetHeader(card.name, "${card.setName} · #${card.collectorNumber}") { m ->
+            CardImage(card, m, foil = finish != Finish.NonFoil, elevation = 6.dp)
+        }
+
+        Label("Where")
+        PlacePicker(selected = placeId, onSelect = { placeId = it })
+
+        Label("Finish")
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val finishes = listOf(Finish.NonFoil, Finish.Foil)
+            finishes.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = finish == option,
+                    onClick = { finish = option },
+                    shape = SegmentedButtonDefaults.itemShape(i, finishes.size),
+                    label = { Text("${option.label} · ${formatPriceOrDash(card.price(option))}", maxLines = 1) },
+                )
+            }
+        }
+
+        Label("Condition")
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            Condition.entries.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = condition == option,
+                    onClick = { condition = option },
+                    shape = SegmentedButtonDefaults.itemShape(i, Condition.entries.size),
+                    label = { Text(option.short) },
+                )
+            }
+        }
+
+        Label("How many")
+        Stepper(quantity, onChange = { quantity = it.coerceIn(1, 99) }, min = 1)
+
+        Spacer(Modifier.height(20.dp))
+        val place = CollectionStore.container(placeId) ?: CollectionStore.main
+        Button(
+            onClick = {
+                val target = place
+                CollectionStore.add(card, target.id, quantity, finish, condition)
+                LastPlace.id = target.id
+                onAdded("Added $quantity× ${card.name} to ${target.name}")
+            },
+            shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) {
+            Text(
+                "Add $quantity to ${place.name}" + (price?.let { " · ${formatPriceOrDash(it * quantity)}" } ?: ""),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PlacePicker(selected: String, onSelect: (String) -> Unit) {
+    var creating by remember { mutableStateOf(false) }
     if (creating) NewContainerDialog(
         onDismiss = { creating = false },
         onCreate = { name, type ->
             creating = false
-            placeId = CollectionStore.createContainer(name, type).id
+            onSelect(CollectionStore.createContainer(name, type).id)
         },
     )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CollectionStore.containers.forEach { place: CardContainer ->
+            FilterChip(
+                selected = place.id == selected,
+                onClick = { onSelect(place.id) },
+                label = { Text(place.name) },
+                leadingIcon = { Icon(painterResource(place.icon()), null, Modifier.size(18.dp)) },
+            )
+        }
+        FilterChip(
+            selected = false,
+            onClick = { creating = true },
+            label = { Text("New") },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_add), null, Modifier.size(18.dp)) },
+        )
+    }
+}
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(card.name, style = MaterialTheme.typography.titleLarge)
-            Text("${card.setName} · #${card.collectorNumber}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            Label("Where")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CollectionStore.containers.forEach { place ->
-                    FilterChip(selected = place.id == placeId, onClick = { placeId = place.id }, label = { Text(place.name) })
-                }
-                FilterChip(
-                    selected = false,
-                    onClick = { creating = true },
-                    label = { Text("New") },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToDeckSheet(card: Card, onDismiss: () -> Unit) {
+    ActionSheet(onDismiss) {
+        ActionSheetHeader("Add to deck", card.name) { m -> CardImage(card, m, elevation = 6.dp) }
+        val decks = DeckStore.decks
+        if (decks.isEmpty()) {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "No decks yet. Make one on the Decks tab, then come back.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
                 )
             }
-
-            Label("Finish")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                val finishes = listOf(Finish.NonFoil, Finish.Foil)
-                finishes.forEachIndexed { i, option ->
-                    val price = card.price(option)
-                    SegmentedButton(
-                        selected = finish == option,
-                        onClick = { finish = option },
-                        shape = SegmentedButtonDefaults.itemShape(i, finishes.size),
-                        label = { Text("${option.label} · ${formatPriceOrDash(price)}", maxLines = 1) },
-                    )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            decks.forEachIndexed { i, deck ->
+                val outer = 24.dp
+                val inner = 4.dp
+                val shape = RoundedCornerShape(
+                    topStart = if (i == 0) outer else inner, topEnd = if (i == 0) outer else inner,
+                    bottomStart = if (i == decks.lastIndex) outer else inner, bottomEnd = if (i == decks.lastIndex) outer else inner,
+                )
+                val quantity = DeckStore.quantityIn(deck.id, card.id)
+                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(deck.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (deck.status == DeckStatus.Built) {
+                                    CollectionStore.ownedQuantity(card.id).let { n -> if (n == 0) "Built · you don't own this card" else "Built · you own $n" }
+                                } else "${deck.format.label} · ${deck.cards.sumOf { it.quantity }} cards",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val max = DeckStore.maxQuantity(deck.id, card)
+                        Stepper(quantity, onChange = { DeckStore.setQuantity(deck.id, card, it.coerceIn(0, max)) }, min = 0, max = max)
+                    }
                 }
-            }
-
-            Label("Condition")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                Condition.entries.forEachIndexed { i, option ->
-                    SegmentedButton(
-                        selected = condition == option,
-                        onClick = { condition = option },
-                        shape = SegmentedButtonDefaults.itemShape(i, Condition.entries.size),
-                        label = { Text(option.short) },
-                    )
-                }
-            }
-
-            Label("How many")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = { if (quantity > 1) quantity-- }) { Text("−") }
-                Text("$quantity", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
-                FilledTonalIconButton(onClick = { if (quantity < 99) quantity++ }) { Text("+") }
-            }
-
-            Spacer(Modifier.height(20.dp))
-            val place = placeId?.let(CollectionStore::container)
-            Button(
-                enabled = place != null,
-                onClick = {
-                    place ?: return@Button
-                    CollectionStore.add(card, place.id, quantity, finish, condition)
-                    onAdded("Added $quantity× ${card.name} to ${place.name}")
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                Text(if (place != null) "Add $quantity to ${place.name}" else "Pick a place first")
             }
         }
     }
@@ -133,32 +202,19 @@ private fun Label(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp, start = 4.dp),
     )
 }
 
-/** −/+ per deck. Changes apply right away, there's no save button. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ToDeckSheet(card: Card, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Add to deck", style = MaterialTheme.typography.titleLarge)
-            if (DeckStore.decks.isEmpty()) {
-                Text("No decks yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
-            }
-            DeckStore.decks.forEach { deck ->
-                val count = DeckStore.quantityIn(deck.id, card.id)
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(deck.name, style = MaterialTheme.typography.titleMedium)
-                        Text(deck.format.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    FilledTonalIconButton(enabled = count > 0, onClick = { DeckStore.setQuantity(deck.id, card, count - 1) }) { Text("−") }
-                    Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
-                    FilledTonalIconButton(onClick = { DeckStore.setQuantity(deck.id, card, count + 1) }) { Text("+") }
-                }
-            }
+internal fun Stepper(value: Int, onChange: (Int) -> Unit, min: Int, max: Int = Int.MAX_VALUE) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalIconButton(onClick = { onChange(value - 1) }, enabled = value > min) {
+            Icon(painterResource(R.drawable.ic_remove), "Fewer")
+        }
+        Text("$value", style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        FilledTonalIconButton(onClick = { onChange(value + 1) }, enabled = value < max) {
+            Icon(painterResource(R.drawable.ic_add), "More")
         }
     }
 }

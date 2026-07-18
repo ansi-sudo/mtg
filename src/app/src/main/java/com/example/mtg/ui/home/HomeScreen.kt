@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
-import com.example.mtg.data.model.OwnedCopy
+import com.example.mtg.data.model.OwnedPrinting
 import com.example.mtg.ui.components.CardImage
 import com.example.mtg.ui.components.ValueSummaryCard
 import com.example.mtg.ui.components.formatPriceOrDash
@@ -55,7 +55,7 @@ import com.example.mtg.ui.components.sharedCardElement
 
 @Composable
 fun HomeScreen(
-    onCardClick: (Card, String) -> Unit,
+    onCardClick: (Card, String, Finish?) -> Unit,
     onOpenCollection: () -> Unit,
     onOpenDecks: () -> Unit,
     onDeckClick: (Deck) -> Unit,
@@ -195,17 +195,17 @@ private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
 
 // LazyRow and not the M3 carousel: the carousel's masking breaks the shared element flight
 @Composable
-private fun CardRow(copies: List<OwnedCopy>, prefix: String, onCardClick: (Card, String) -> Unit) {
+private fun CardRow(printings: List<OwnedPrinting>, prefix: String, onCardClick: (Card, String, Finish?) -> Unit) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
-        items(copies, key = { "$prefix-${it.card.id}-${it.containerId}-${it.finish}-${it.condition}-${it.language}" }) { copy ->
-            val key = "$prefix-${copy.card.id}-${copy.containerId}-${copy.finish}-${copy.condition}-${copy.language}"
-            Column(Modifier.width(96.dp).clickable { onCardClick(copy.card, key) }) {
-                CardImage(copy.card, Modifier.sharedCardElement(key), foil = copy.finish != Finish.NonFoil)
+        items(printings, key = { "$prefix-${it.card.id}-${it.finish}" }) { printing ->
+            val key = "$prefix-${printing.card.id}-${printing.finish}"
+            Column(Modifier.width(96.dp).clickable { onCardClick(printing.card, key, printing.finish) }) {
+                CardImage(printing.card, Modifier.sharedCardElement(key), foil = printing.foil)
                 Text(
-                    formatPriceOrDash(copy.card.price(copy.finish)),
+                    formatPriceOrDash(printing.price),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )

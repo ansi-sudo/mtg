@@ -1,50 +1,51 @@
 package com.example.mtg.ui.components
 
+import com.example.mtg.R
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.mtg.ui.preview.PreviewData
-import com.example.mtg.ui.theme.MTGTheme
-import com.example.mtg.R
 import com.example.mtg.data.model.Card
+import com.example.mtg.data.model.Finish
 
-/**
- * One tile in a card grid. [key] must be unique in the grid; it's also the shared element key.
- * [count] > 0 shows a "x N" pill (how many you own), [caption] goes under the card (price).
- */
 data class CardGridItem(
     val card: Card,
     val key: String,
     val count: Int = 0,
+    val countDescription: String? = null,
     val caption: String? = null,
     val foil: Boolean = false,
+    val dimmed: Boolean = false,
+    val finish: Finish? = null,
 )
 
 @Composable
@@ -56,6 +57,7 @@ fun CardGrid(
     header: (LazyGridScope.() -> Unit)? = null,
     footer: (LazyGridScope.() -> Unit)? = null,
     state: LazyGridState = rememberLazyGridState(),
+    verticalSpacing: Dp = 14.dp,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 104.dp),
@@ -63,10 +65,10 @@ fun CardGrid(
         modifier = modifier,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
     ) {
         header?.invoke(this)
-        items(items, key = { it.key }) { item -> CardGridTile(item, onClick = { onClick(item) }) }
+        cardGridItems(items, onClick)
         footer?.invoke(this)
     }
 }
@@ -74,8 +76,15 @@ fun CardGrid(
 @Composable
 fun CardGridTile(item: CardGridItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.clickable(onClick = onClick)) {
-        CardImage(card = item.card, modifier = Modifier.fillMaxWidth().sharedCardElement(item.key), foil = item.foil)
-        if (item.caption != null || item.count > 0) {
+        Box {
+            CardImage(
+                card = item.card,
+                foil = item.foil,
+                dimmed = item.dimmed,
+                modifier = Modifier.fillMaxWidth().sharedCardElement(item.key),
+            )
+        }
+        if (item.caption != null || item.count > 0 || item.foil) {
             Row(Modifier.padding(top = 4.dp, start = 2.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.caption.orEmpty(),
@@ -85,7 +94,7 @@ fun CardGridTile(item: CardGridItem, onClick: () -> Unit, modifier: Modifier = M
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (item.count > 0) CountPill(item.count)
+                if (item.count > 0 || item.foil) CountPill(item.count, item.countDescription, item.foil)
             }
         }
     }
@@ -96,30 +105,45 @@ fun LazyGridScope.fullWidthItem(key: String? = null, content: @Composable () -> 
 }
 
 @Composable
-private fun CountPill(count: Int) {
+private fun CountPill(count: Int, description: String?, foil: Boolean = false) {
+    val c = MaterialTheme.colorScheme
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = if (foil) c.tertiaryContainer else c.primaryContainer,
+        contentColor = if (foil) c.onTertiaryContainer else c.onPrimaryContainer,
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = (description ?: if (count > 0) "$count" else "") + if (foil) ", foil" else ""
+        },
     ) {
-        Row(Modifier.padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_playing_cards_filled), null, Modifier.size(12.dp))
-            Spacer(Modifier.width(3.dp))
-            Text("$count", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.padding(start = 6.dp, end = if (count > 0) 8.dp else 6.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(if (foil) R.drawable.ic_auto_awesome else R.drawable.ic_playing_cards_filled), null, Modifier.size(if (foil) 14.dp else 12.dp))
+            if (count > 0) {
+                Spacer(Modifier.width(3.dp))
+                Text("$count", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun CardGridPreview() {
-    MTGTheme(dynamicColor = false) {
-        CardGrid(
-            items = listOf(
-                CardGridItem(PreviewData.creature, "a", count = 1, caption = "12,50 €", foil = true),
-                CardGridItem(PreviewData.spell, "b", count = 4, caption = "0,50 €"),
-            ),
-            onClick = {},
-        )
+fun LazyGridScope.cardGridItems(items: List<CardGridItem>, onClick: (CardGridItem) -> Unit) {
+    items(items, key = { it.key }) { item -> CardGridTile(item, onClick = { onClick(item) }) }
+}
+
+fun LazyGridScope.cardGridSection(key: String, title: String, detail: String? = null) {
+    fullWidthItem(key) {
+        Row(Modifier.padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (detail != null) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
+        }
     }
 }

@@ -1,10 +1,35 @@
 package com.example.mtg.ui.components
 
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import coil3.compose.rememberAsyncImagePainter
+import com.example.mtg.data.model.Card
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -13,8 +38,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.Modifier
 import java.text.NumberFormat
 import java.util.Currency
 import com.example.mtg.data.settings.PriceMarket
@@ -26,6 +49,22 @@ fun formatPrice(value: Double, market: PriceMarket = PriceSettings.market): Stri
     }.format(value)
 private val currencyFormats = mutableMapOf<PriceMarket, NumberFormat>()
 fun formatPriceOrDash(value: Double?): String = value?.let(::formatPrice) ?: "—"
+
+@Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        if (action != null) TextButton(onClick = onAction) { Text(action) }
+    }
+}
 
 @Composable
 fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier) {
@@ -57,25 +96,61 @@ fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier)
     }
 }
 
-/*
- * Shared element "card flies from the grid to the card page".
- * NavHost sits inside a SharedTransitionLayout; each destination provides its
- * AnimatedVisibilityScope. Grid tile and card page use the same key, which is passed
- * along in the route (a card can be in several grids at once, so the id alone isn't enough).
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
+const val CARD_FLIGHT_MILLIS = 300
+val CardFlightEasing = FastOutSlowInEasing
+
+object FaceDownCards {
+    val byKey = mutableStateMapOf<String, Card>()
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.sharedCardElement(key: String): Modifier {
+fun Modifier.sharedCardElement(key: String, arrivalTurn: Boolean = true): Modifier {
     val sharedScope = LocalSharedTransitionScope.current ?: return this
     val animatedScope = LocalNavAnimatedVisibilityScope.current ?: return this
-    return with(sharedScope) {
+    val config = remember(animatedScope) {
+        object : SharedTransitionScope.SharedContentConfig {
+            override val SharedTransitionScope.SharedContentState.isEnabled: Boolean
+                get() = animatedScope.transition.run { isRunning || currentState != targetState }
+        }
+    }
+    val shared = with(sharedScope) {
         this@sharedCardElement.sharedElement(
-            sharedContentState = rememberSharedContentState(key),
+            sharedContentState = rememberSharedContentState(key, config),
             animatedVisibilityScope = animatedScope,
+            boundsTransform = { _, _ -> tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing) },
         )
     }
+    if (!arrivalTurn) return shared
+
+    val faceDown = FaceDownCards.byKey[key]
+    val turn by animatedScope.transition.animateFloat(
+        transitionSpec = { tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing) },
+        label = "arrival turn",
+    ) { state -> if (state != EnterExitState.Visible && faceDown != null) 180f else 0f }
+    if (faceDown == null && turn == 0f) return shared
+
+    val back = rememberAsyncImagePainter(faceDown?.imageBack ?: CARD_BACK_URL)
+    return shared
+        .graphicsLayer {
+            rotationY = turn
+            cameraDistance = 16f * density
+        }
+        .drawWithContent {
+            if (turn <= 90f) {
+                drawContent()
+            } else {
+                val corner = CornerRadius(size.width * 0.05f)
+                scale(-1f, 1f) {
+                    clipPath(Path().apply { addRoundRect(RoundRect(size.toRect(), corner)) }) {
+                        drawRect(Color(0xFF171513))
+                        with(back) { draw(size) }
+                    }
+                }
+            }
+        }
 }

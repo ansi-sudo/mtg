@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.mtg.ui.theme.MTGTheme
+import com.example.mtg.data.model.CardContainer
 import com.example.mtg.data.model.ContainerType
 
 /*
@@ -75,6 +76,9 @@ internal fun ContainerType.icon(): Int = when (this) {
     ContainerType.Box -> R.drawable.ic_inventory_2
     ContainerType.TradeBinder -> R.drawable.ic_swap_horiz
 }
+
+@DrawableRes
+internal fun CardContainer.icon(): Int = if (isMain) R.drawable.ic_style_filled else type.icon()
 
 private fun ContainerType.hint(): String = when (this) {
     ContainerType.Binder -> "Sleeved pages for cards on show"

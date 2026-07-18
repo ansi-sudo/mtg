@@ -71,7 +71,15 @@ object DeckStore {
         }
     }
 
-    fun setQuantity(deckId: String, card: Card, quantity: Int) {
+    fun maxQuantity(deckId: String, card: Card): Int {
+        val record = records.firstOrNull { it.id == deckId } ?: return 0
+        if (record.status != DeckStatus.Built) return 99
+        val current = record.cards.firstOrNull { it.first == card.id }?.second ?: 0
+        return maxOf(CollectionStore.ownedQuantity(card.id), current)
+    }
+
+    fun setQuantity(deckId: String, card: Card, wanted: Int) {
+        val quantity = minOf(wanted, maxQuantity(deckId, card))
         val record = records.firstOrNull { it.id == deckId } ?: return
         if (quantity > 0) CardCache.keep(card)
         val existing = record.cards.indexOfFirst { it.first == card.id }

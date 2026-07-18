@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,11 +64,13 @@ import com.example.mtg.R
 import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.data.model.Finish
 import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
 import com.example.mtg.ui.collection.ContainerScreen
 import com.example.mtg.ui.collection.NewPlaceScreen
+import com.example.mtg.ui.collection.collectionState
 import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
 import com.example.mtg.ui.components.LocalSharedTransitionScope
 import com.example.mtg.ui.decks.DeckScreen
@@ -108,7 +111,7 @@ sealed interface Route {
     data object User : Tab
 
     data class Container(val id: String) : Route
-    data class CardDetail(val cardId: String, val sharedKey: String) : Route
+    data class CardDetail(val cardId: String, val sharedKey: String, val finish: Finish? = null) : Route
     data class DeckDetail(val id: String) : Route
     data object Scanner : Route
     data object NewDeck : Route
@@ -153,7 +156,7 @@ fun AppNavigation() {
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
-    fun openCard(cardId: String, sharedKey: String) = backStack.add(Route.CardDetail(cardId, sharedKey))
+    fun openCard(cardId: String, sharedKey: String, finish: Finish? = null) = backStack.add(Route.CardDetail(cardId, sharedKey, finish))
 
     Scaffold(
         // pages handle the status bar themselves (top app bars do it already)
@@ -199,7 +202,7 @@ fun AppNavigation() {
                         entry<Route.Home>(metadata = TabTransitions) {
                             Page {
                                 HomeScreen(
-                                    onCardClick = { card, key -> openCard(card.id, key) },
+                                    onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
                                     onOpenCollection = { selectTab(Route.Collection) },
                                     onOpenDecks = { selectTab(Route.Decks) },
                                     onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
@@ -210,9 +213,9 @@ fun AppNavigation() {
                         entry<Route.Collection>(metadata = TabTransitions) {
                             Page {
                                 CollectionScreen(
+                                    state = collectionState(),
                                     onContainerClick = { backStack.add(Route.Container(it.id)) },
-                                    onCardClick = { card, key -> openCard(card.id, key) },
-                                    onNewPlace = { backStack.add(Route.NewPlace) },
+                                    onSearch = { selectTab(Route.Search) },
                                 )
                             }
                         }
@@ -248,11 +251,21 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.Container> { route ->
+                            val current = CollectionStore.container(route.id)
+                            var shown by remember { mutableStateOf(current) }
+                            if (current != null) shown = current
+                            val container = shown ?: return@entry
                             Page {
                                 ContainerScreen(
-                                    containerId = route.id,
-                                    onCardClick = { card, key -> openCard(card.id, key) },
+                                    container = container,
+                                    copies = CollectionStore.copiesIn(route.id),
                                     onBack = { back() },
+                                    onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
+                                    onRename = { CollectionStore.renameContainer(route.id, it) },
+                                    onDelete = {
+                                        back()
+                                        CollectionStore.deleteContainer(route.id)
+                                    },
                                 )
                             }
                         }
@@ -302,7 +315,7 @@ fun AppNavigation() {
                             val card by produceState(CardCache.get(route.cardId), route.cardId) {
                                 if (value == null) value = runCatching { CardCache.fetch(route.cardId) }.getOrNull()
                             }
-                            Page { card?.let { CardDetailScreen(it, sharedKey = route.sharedKey, onBack = { back() }) } }
+                            Page { card?.let { CardDetailScreen(it, sharedKey = route.sharedKey, onBack = { back() }, initialFinish = route.finish) } }
                         }
                     },
                 )

@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
+fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit, initialFinish: Finish? = null) {
     var adding by remember { mutableStateOf(false) }
     var toDeck by remember { mutableStateOf(false) }
     var viewingArt by remember { mutableStateOf(false) }
@@ -104,6 +104,7 @@ fun CardDetailScreen(card: Card, sharedKey: String, onBack: () -> Unit) {
     )
     if (adding) AddToCollectionSheet(
         card = card,
+        defaultFinish = initialFinish ?: CollectionStore.copies.firstOrNull { it.card.id == card.id }?.finish ?: Finish.NonFoil,
         onDismiss = { adding = false },
         onAdded = { message ->
             adding = false
