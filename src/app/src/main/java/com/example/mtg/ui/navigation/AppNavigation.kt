@@ -76,7 +76,9 @@ import com.example.mtg.ui.components.LocalSharedTransitionScope
 import com.example.mtg.ui.decks.DeckScreen
 import com.example.mtg.ui.decks.DecksScreen
 import com.example.mtg.ui.decks.NewDeckScreen
+import com.example.mtg.ui.decks.summarize
 import com.example.mtg.ui.home.HomeScreen
+import com.example.mtg.ui.home.homeState
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.life.LifeSetupScreen
 import com.example.mtg.ui.search.SearchScreen
@@ -202,6 +204,7 @@ fun AppNavigation() {
                         entry<Route.Home>(metadata = TabTransitions) {
                             Page {
                                 HomeScreen(
+                                    state = homeState(),
                                     onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
                                     onOpenCollection = { selectTab(Route.Collection) },
                                     onOpenDecks = { selectTab(Route.Decks) },
@@ -225,6 +228,7 @@ fun AppNavigation() {
                         entry<Route.Decks>(metadata = TabTransitions) {
                             Page {
                                 DecksScreen(
+                                    decks = DeckStore.decks.map { summarize(it, CollectionStore::ownedQuantity) },
                                     onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
                                 )
                             }
