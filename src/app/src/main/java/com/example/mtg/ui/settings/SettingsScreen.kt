@@ -31,8 +31,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +50,7 @@ import com.example.mtg.ui.components.SubPageSection
 import com.example.mtg.ui.components.ManaSymbol
 import com.example.mtg.ui.theme.isDark
 import com.example.mtg.ui.theme.seededColorScheme
+import com.example.mtg.ui.theme.wallpaperColorScheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,8 +114,7 @@ private fun manaOf(palette: ThemePalette): String? = when (palette) {
 @Composable
 private fun schemeFor(palette: ThemePalette, dark: Boolean): ColorScheme =
     if (palette == ThemePalette.Dynamic) {
-        val context = LocalContext.current
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        wallpaperColorScheme(LocalContext.current, dark)
     } else seededColorScheme(palette, dark)
 
 @Composable

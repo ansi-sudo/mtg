@@ -17,17 +17,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val dark = ThemeSettings.mode.isDark()
-            DisposableEffect(dark) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                )
-                onDispose {}
-            }
-            MTGTheme(darkTheme = dark) {
-                AppNavigation()
-            }
+    val palette = ThemeSettings.palette
+    val dark = ThemeSettings.mode.isDark()
+    DisposableEffect(dark) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+        )
+        onDispose {}
+    }
+    MTGTheme(palette = palette, darkTheme = dark) {
+        AppNavigation()
+    }
         }
     }
 }

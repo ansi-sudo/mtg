@@ -9,22 +9,11 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
-/*
- * Mana colored themes, for people who don't want wallpaper colors.
- *
- * Material's own tonal palettes need the material-color-utilities lib (HCT). This does
- * something close enough by hand: a palette = one hue + chroma in CIE LCh, and tone N is
- * L* = N (that's what HCT tone is too). Colors outside sRGB get their chroma reduced
- * until they fit. Roles follow the M3 baseline tones (primary 40 light / 80 dark etc).
- */
-
 private class TonalPalette(private val hue: Double, private val chroma: Double) {
     private val cache = HashMap<Int, Color>()
     fun tone(t: Int): Color = cache.getOrPut(t) { lchToColor(t.toDouble(), chroma, hue) }
 }
 
-// Accent (tertiary) is hand picked per color now. A fixed hue rotation made red and white
-// go olive in light mode. Neighbours of the primary keep primary -> tertiary gradients nice.
 private data class Seed(
     val hue: Double,
     val chroma: Double,
@@ -32,18 +21,28 @@ private data class Seed(
     val tertiaryHue: Double,
     val tertiaryChroma: Double,
     val neutralChroma: Double = 5.0,
+    val lightPrimaryTone: Int = 40,
+    val bright: Boolean = false,
+    val darkPrimaryTone: Int = 80,
+    val containerChroma: Double? = null,
+    val darkSeed: Seed? = null,
+    val lightTertiaryTone: Int = 40,
+    val darkOnAccent: Boolean = false,
 )
 
 private val seeds = mapOf(
-    ThemePalette.White to Seed(hue = 86.0, chroma = 40.0, secondaryChroma = 9.0, tertiaryHue = 76.0, tertiaryChroma = 32.0, neutralChroma = 4.0),
+    ThemePalette.White to Seed(hue = 86.0, chroma = 45.0, secondaryChroma = 9.0, tertiaryHue = 76.0, tertiaryChroma = 32.0, neutralChroma = 4.0, lightPrimaryTone = 72, bright = true, containerChroma = 16.0, lightTertiaryTone = 76, darkOnAccent = true,
+        darkSeed = Seed(hue = 88.0, chroma = 16.0, secondaryChroma = 9.0, tertiaryHue = 76.0, tertiaryChroma = 30.0, neutralChroma = 4.0, darkPrimaryTone = 92),
+    ),
     ThemePalette.Blue to Seed(hue = 262.0, chroma = 70.0, secondaryChroma = 26.0, tertiaryHue = 222.0, tertiaryChroma = 44.0, neutralChroma = 6.0),
     ThemePalette.Black to Seed(hue = 318.0, chroma = 42.0, secondaryChroma = 14.0, tertiaryHue = 8.0, tertiaryChroma = 52.0, neutralChroma = 4.0),
     ThemePalette.Red to Seed(hue = 32.0, chroma = 80.0, secondaryChroma = 28.0, tertiaryHue = 56.0, tertiaryChroma = 72.0, neutralChroma = 6.0),
     ThemePalette.Green to Seed(hue = 142.0, chroma = 64.0, secondaryChroma = 24.0, tertiaryHue = 185.0, tertiaryChroma = 42.0, neutralChroma = 6.0),
 )
 
-private class Palettes(seed: Seed) {
+private class Palettes(val seed: Seed) {
     val primary = TonalPalette(seed.hue, seed.chroma)
+    val container = TonalPalette(seed.hue, seed.containerChroma ?: seed.chroma)
     val secondary = TonalPalette(seed.hue, seed.secondaryChroma)
     val tertiary = TonalPalette(seed.tertiaryHue, seed.tertiaryChroma)
     val neutral = TonalPalette(seed.hue, seed.neutralChroma)
@@ -55,35 +54,41 @@ private val schemeCache = HashMap<Pair<ThemePalette, Boolean>, ColorScheme>()
 
 fun seededColorScheme(palette: ThemePalette, dark: Boolean): ColorScheme =
     schemeCache.getOrPut(palette to dark) {
-        val p = Palettes(seeds[palette] ?: seeds.getValue(ThemePalette.Blue))
+        val seed = seeds[palette] ?: seeds.getValue(ThemePalette.Blue)
+        val p = Palettes(if (dark) seed.darkSeed ?: seed else seed)
         if (dark) darkScheme(p) else lightScheme(p)
     }
 
-private fun lightScheme(p: Palettes) = lightColorScheme(
-    primary = p.primary.tone(40), onPrimary = Color.White,
-    primaryContainer = p.primary.tone(90), onPrimaryContainer = p.primary.tone(10),
-    inversePrimary = p.primary.tone(80),
-    secondary = p.secondary.tone(40), onSecondary = p.secondary.tone(100),
-    secondaryContainer = p.secondary.tone(90), onSecondaryContainer = p.secondary.tone(10),
-    tertiary = p.tertiary.tone(40), onTertiary = Color.White,
-    tertiaryContainer = p.tertiary.tone(90), onTertiaryContainer = p.tertiary.tone(10),
-    error = p.error.tone(40), onError = p.error.tone(100),
-    errorContainer = p.error.tone(90), onErrorContainer = p.error.tone(10),
-    background = p.neutral.tone(98), onBackground = p.neutral.tone(10),
-    surface = p.neutral.tone(98), onSurface = p.neutral.tone(10),
-    surfaceVariant = p.neutralVariant.tone(90), onSurfaceVariant = p.neutralVariant.tone(30),
-    surfaceTint = p.primary.tone(40),
-    inverseSurface = p.neutral.tone(20), inverseOnSurface = p.neutral.tone(95),
-    outline = p.neutralVariant.tone(50), outlineVariant = p.neutralVariant.tone(80),
-    scrim = Color.Black,
-    surfaceBright = p.neutral.tone(98), surfaceDim = p.neutral.tone(87),
-    surfaceContainerLowest = p.neutral.tone(100), surfaceContainerLow = p.neutral.tone(96),
-    surfaceContainer = p.neutral.tone(94), surfaceContainerHigh = p.neutral.tone(92),
-    surfaceContainerHighest = p.neutral.tone(90),
-)
+private fun lightScheme(p: Palettes): ColorScheme {
+    val b = p.seed.bright
+    val cont = if (b) 94 else 90
+    val onAccent = if (p.seed.darkOnAccent) p.neutral.tone(10) else Color.White
+    return lightColorScheme(
+        primary = p.primary.tone(p.seed.lightPrimaryTone), onPrimary = onAccent,
+        primaryContainer = p.container.tone(cont), onPrimaryContainer = p.container.tone(10),
+        inversePrimary = p.primary.tone(80),
+        secondary = p.secondary.tone(40), onSecondary = p.secondary.tone(100),
+        secondaryContainer = p.secondary.tone(cont + 1), onSecondaryContainer = p.secondary.tone(10),
+        tertiary = p.tertiary.tone(p.seed.lightTertiaryTone), onTertiary = onAccent,
+        tertiaryContainer = p.tertiary.tone(cont), onTertiaryContainer = p.tertiary.tone(10),
+        error = p.error.tone(40), onError = p.error.tone(100),
+        errorContainer = p.error.tone(90), onErrorContainer = p.error.tone(10),
+        background = p.neutral.tone(if (b) 99 else 98), onBackground = p.neutral.tone(10),
+        surface = p.neutral.tone(if (b) 99 else 98), onSurface = p.neutral.tone(10),
+        surfaceVariant = p.neutralVariant.tone(if (b) 94 else 90), onSurfaceVariant = p.neutralVariant.tone(30),
+        surfaceTint = p.primary.tone(p.seed.lightPrimaryTone),
+        inverseSurface = p.neutral.tone(20), inverseOnSurface = p.neutral.tone(95),
+        outline = p.neutralVariant.tone(50), outlineVariant = p.neutralVariant.tone(if (b) 86 else 80),
+        scrim = Color.Black,
+        surfaceBright = p.neutral.tone(if (b) 99 else 98), surfaceDim = p.neutral.tone(if (b) 90 else 87),
+        surfaceContainerLowest = p.neutral.tone(100), surfaceContainerLow = p.neutral.tone(if (b) 98 else 96),
+        surfaceContainer = p.neutral.tone(if (b) 97 else 94), surfaceContainerHigh = p.neutral.tone(if (b) 95 else 92),
+        surfaceContainerHighest = p.neutral.tone(if (b) 93 else 90),
+    )
+}
 
 private fun darkScheme(p: Palettes) = darkColorScheme(
-    primary = p.primary.tone(80), onPrimary = p.primary.tone(20),
+    primary = p.container.tone(p.seed.darkPrimaryTone), onPrimary = p.container.tone(20),
     primaryContainer = p.primary.tone(30), onPrimaryContainer = p.primary.tone(90),
     inversePrimary = p.primary.tone(40),
     secondary = p.secondary.tone(80), onSecondary = p.secondary.tone(20),
@@ -95,7 +100,7 @@ private fun darkScheme(p: Palettes) = darkColorScheme(
     background = p.neutral.tone(6), onBackground = p.neutral.tone(90),
     surface = p.neutral.tone(6), onSurface = p.neutral.tone(90),
     surfaceVariant = p.neutralVariant.tone(30), onSurfaceVariant = p.neutralVariant.tone(80),
-    surfaceTint = p.primary.tone(80),
+    surfaceTint = p.container.tone(p.seed.darkPrimaryTone),
     inverseSurface = p.neutral.tone(90), inverseOnSurface = p.neutral.tone(20),
     outline = p.neutralVariant.tone(60), outlineVariant = p.neutralVariant.tone(30),
     scrim = Color.Black,
@@ -105,7 +110,6 @@ private fun darkScheme(p: Palettes) = darkColorScheme(
     surfaceContainerHighest = p.neutral.tone(22),
 )
 
-// LCh -> sRGB. If it's out of gamut, binary search the largest chroma that fits.
 internal fun lchToColor(l: Double, c: Double, hDeg: Double): Color {
     if (l <= 0.0) return Color.Black
     if (l >= 100.0) return Color.White

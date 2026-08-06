@@ -1,15 +1,15 @@
 package com.example.mtg.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.mtg.data.settings.ThemeMode
@@ -23,13 +23,6 @@ fun ThemeMode.isDark(): Boolean = when (this) {
     ThemeMode.Dark -> true
 }
 
-/**
- * Wallpaper colors (Material You) or one of the mana palettes, light or dark.
- * [dynamicColor] = false (previews) uses the Island palette.
- *
- * Uses the M3 Expressive theme (alpha!): springy motion scheme, the new shapes and components.
- * If an alpha update breaks things, MaterialTheme still works as a fallback.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MTGTheme(
@@ -41,7 +34,7 @@ fun MTGTheme(
     val effective = if (!dynamicColor && palette == ThemePalette.Dynamic) ThemePalette.Blue else palette
     val colorScheme = if (effective == ThemePalette.Dynamic) {
         val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        wallpaperColorScheme(context, darkTheme)
     } else {
         seededColorScheme(effective, darkTheme)
     }
@@ -50,8 +43,9 @@ fun MTGTheme(
         colorScheme = colorScheme.animated(),
         motionScheme = MotionScheme.expressive(),
         typography = Typography,
-        content = content
-    )
+    ) {
+        CompositionLocalProvider(LocalRippleConfiguration provides null, content = content)
+    }
 }
 
 @Composable
