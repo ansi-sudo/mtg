@@ -3,6 +3,7 @@ package com.example.mtg.ui.navigation
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -10,6 +11,8 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -48,6 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -65,6 +72,8 @@ import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Finish
+import com.example.mtg.data.settings.TabTransition
+import com.example.mtg.data.settings.ThemeSettings
 import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
@@ -197,12 +206,12 @@ fun AppNavigation() {
                     backStack = backStack,
                     onBack = { back() },
                     modifier = Modifier.padding(padding),
-                    transitionSpec = { pageForward() },
-                    popTransitionSpec = { pageBack() },
-                    predictivePopTransitionSpec = { pageBack() },
+                    transitionSpec = { tabSwitch = false; pageForward() },
+                    popTransitionSpec = { tabSwitch = false; pageBack() },
+                    predictivePopTransitionSpec = { tabSwitch = false; pageBack() },
                     entryProvider = entryProvider {
                         entry<Route.Home>(metadata = TabTransitions) {
-                            Page {
+                            TabPage {
                                 HomeScreen(
                                     state = homeState(),
                                     onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
@@ -214,7 +223,7 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.Collection>(metadata = TabTransitions) {
-                            Page {
+                            TabPage {
                                 CollectionScreen(
                                     state = collectionState(),
                                     onContainerClick = { backStack.add(Route.Container(it.id)) },
@@ -223,10 +232,10 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.Search>(metadata = TabTransitions) {
-                            Page { SearchScreen(onCardClick = { card, key -> openCard(card.id, key) }) }
+                            TabPage { SearchScreen(onCardClick = { card, key -> openCard(card.id, key) }) }
                         }
                         entry<Route.Decks>(metadata = TabTransitions) {
-                            Page {
+                            TabPage {
                                 DecksScreen(
                                     decks = DeckStore.decks.map { summarize(it, CollectionStore::ownedQuantity) },
                                     onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
@@ -234,7 +243,7 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.User>(metadata = TabTransitions) {
-                            Page {
+                            TabPage {
                                 UserScreen(
                                     onLifeClick = { backStack.add(Route.LifeSetup) },
                                     onScanClick = { backStack.add(Route.Scanner) },
@@ -340,36 +349,120 @@ private fun pageBack(): ContentTransform =
 
 private val CardPageTransitions: Map<String, Any> =
     NavDisplay.transitionSpec {
+        tabSwitch = false
         fadeIn(tween(300)) togetherWith ExitTransition.KeepUntilTransitionsFinished
     } + NavDisplay.popTransitionSpec {
+        tabSwitch = false
         EnterTransition.None togetherWith fadeOut(tween(300))
     } + NavDisplay.predictivePopTransitionSpec {
+        tabSwitch = false
         EnterTransition.None togetherWith fadeOut(tween(300))
     }
 
-// +1 = the new tab is to the right of the old one
 private var tabSlideFrom = 1
 
-private fun tabTransition(from: Int): ContentTransform =
-    (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> from * width / 12 } +
-        fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))) togetherWith
-        (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> -from * width / 12 } +
-            fadeOut(tween(90, easing = FastOutLinearInEasing)))
+private var tabSwitch = false
+
+private const val TAB_MOVE_MILLIS = 380
+
+private const val TAB_SHUFFLE_TILT = 8f
+private const val TAB_SHUFFLE_SCALE = 0.9f
+
+private const val TAB_SUNK_SCALE = 0.92f
+private const val TAB_SUNK_ALPHA = 0.5f
+
+private fun <T> tabMotion() = tween<T>(TAB_MOVE_MILLIS, easing = FastOutSlowInEasing)
+
+private fun tabTransition(style: TabTransition, from: Int, back: Boolean): ContentTransform = when (style) {
+    TabTransition.Shuffle ->
+        (slideInHorizontally(tabMotion()) { width -> from * width } +
+            scaleIn(tabMotion(), initialScale = TAB_SHUFFLE_SCALE)) togetherWith
+            (slideOutHorizontally(tabMotion()) { width -> -from * width } +
+                scaleOut(tabMotion(), targetScale = TAB_SHUFFLE_SCALE))
+    TabTransition.Deal ->
+        if (back) {
+            (scaleIn(tabMotion(), initialScale = TAB_SUNK_SCALE) + fadeIn(tabMotion(), initialAlpha = TAB_SUNK_ALPHA)) togetherWith
+                slideOutHorizontally(tabMotion()) { width -> width }
+        } else {
+            slideInHorizontally(tabMotion()) { width -> from * width } togetherWith
+                (scaleOut(tabMotion(), targetScale = TAB_SUNK_SCALE) + fadeOut(tabMotion(), targetAlpha = TAB_SUNK_ALPHA))
+        }
+    TabTransition.Slide ->
+        (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> from * width / 12 } +
+            fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))) togetherWith
+            (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> -from * width / 12 } +
+                fadeOut(tween(90, easing = FastOutLinearInEasing)))
+    TabTransition.Fade ->
+        (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+            scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.92f)) togetherWith
+            fadeOut(tween(90, easing = FastOutLinearInEasing))
+    TabTransition.None -> EnterTransition.None togetherWith ExitTransition.None
+}
 
 private val TabTransitions: Map<String, Any> =
-    NavDisplay.transitionSpec { tabTransition(tabSlideFrom) } +
-        NavDisplay.popTransitionSpec { tabTransition(-1) } +
-        NavDisplay.predictivePopTransitionSpec { tabTransition(-1) }
+    NavDisplay.transitionSpec {
+        tabSwitch = true
+        tabTransition(ThemeSettings.tabTransition, tabSlideFrom, back = false)
+    } +
+        NavDisplay.popTransitionSpec {
+            tabSwitch = true
+            tabSlideFrom = -1
+            tabTransition(ThemeSettings.tabTransition, -1, back = true)
+        } +
+        NavDisplay.predictivePopTransitionSpec {
+            tabSwitch = true
+            tabSlideFrom = -1
+            tabTransition(ThemeSettings.tabTransition, -1, back = true)
+        }
+
+@Composable
+private fun TabPage(content: @Composable () -> Unit) {
+    val style = ThemeSettings.tabTransition
+    val cardLike = tabSwitch && (style == TabTransition.Shuffle || style == TabTransition.Deal)
+    val transition = LocalNavAnimatedContentScope.current.transition
+    val corner by transition.animateDp(
+        transitionSpec = { tabMotion() },
+        label = "tab page corners",
+    ) { state -> if (state == EnterExitState.Visible || !cardLike) 0.dp else 28.dp }
+    val tilt by transition.animateFloat(
+        transitionSpec = { tabMotion() },
+        label = "tab page tilt",
+    ) { state ->
+        when {
+            !tabSwitch || style != TabTransition.Shuffle -> 0f
+            state == EnterExitState.PreEnter -> tabSlideFrom * TAB_SHUFFLE_TILT
+            state == EnterExitState.PostExit -> -tabSlideFrom * TAB_SHUFFLE_TILT
+            else -> 0f
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                rotationZ = tilt
+                transformOrigin = TransformOrigin(0.5f, 1.6f)
+            }
+            .clip(RoundedCornerShape(corner))
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        WithNavScope(content)
+    }
+}
 
 // pages get a background so the one sliding over doesn't show the one below through it
 @Composable
 private fun Page(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        CompositionLocalProvider(
-            LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
-            content = content,
-        )
+        WithNavScope(content)
     }
+}
+
+@Composable
+private fun WithNavScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+        content = content,
+    )
 }
 
 // TODO: long press for a menu with more actions?

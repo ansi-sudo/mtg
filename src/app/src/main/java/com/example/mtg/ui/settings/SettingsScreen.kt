@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.mtg.R
 import com.example.mtg.data.settings.PriceSettings
+import com.example.mtg.data.settings.TabTransition
 import com.example.mtg.data.settings.ThemeMode
 import com.example.mtg.data.settings.ThemePalette
 import com.example.mtg.data.settings.ThemeSettings
@@ -68,7 +69,30 @@ fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}, onScanning: () 
         ModeButtons(ThemeSettings.mode, ThemeSettings::chooseMode)
         SubPageSection("Colors")
         PaletteGrid(ThemeSettings.palette, dark, ThemeSettings::choosePalette)
+        SubPageSection("Page transitions")
+        TabTransitionList(ThemeSettings.tabTransition, ThemeSettings::chooseTabTransition)
     }
+}
+
+@Composable
+private fun TabTransitionList(selected: TabTransition, onSelect: (TabTransition) -> Unit) {
+    SegmentedGroup(
+        TabTransition.entries.map { t ->
+            SegmentedEntry(
+                title = t.label,
+                subtitle = t.description,
+                icon = when (t) {
+                    TabTransition.Shuffle -> R.drawable.ic_style
+                    TabTransition.Deal -> R.drawable.ic_playing_cards
+                    TabTransition.Slide -> R.drawable.ic_swap_horiz
+                    TabTransition.Fade -> R.drawable.ic_auto_awesome
+                    TabTransition.None -> R.drawable.ic_close
+                },
+                onClick = { onSelect(t) },
+                trailingIcon = if (t == selected) R.drawable.ic_check else null,
+            )
+        },
+    )
 }
 
 // connected button group, the expressive replacement for segmented buttons
