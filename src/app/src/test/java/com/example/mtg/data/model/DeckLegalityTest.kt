@@ -56,4 +56,14 @@ class DeckLegalityTest {
 
     @Test fun missingDataIsUnknown() =
         assertEquals(DeckLegality.Unknown, deck(DeckFormat.Modern, DeckCard(card("a", emptyMap()))).legality())
+
+    @Test fun commanderColoursLimitTheDeck() {
+        val leader = card("leader").copy(colorIdentity = listOf(MtgColor.Green))
+        val elf = card("elf").copy(colorIdentity = listOf(MtgColor.Green))
+        val bolt = card("bolt").copy(colorIdentity = listOf(MtgColor.Red))
+        val base = deck(DeckFormat.Commander, DeckCard(leader), DeckCard(elf), DeckCard(bolt))
+        assertEquals(DeckLegality.Legal, base.legality())
+        val result = base.copy(commander = leader).legality() as DeckLegality.NotLegal
+        assertEquals(listOf(bolt), result.outsideColors)
+    }
 }

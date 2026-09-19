@@ -286,7 +286,7 @@ fun AppNavigation() {
                             Page {
                                 NewDeckScreen(
                                     onCreate = { name, format, status ->
-                                        val deck = DeckStore.create(name, format, status)
+                                        val deck = DeckStore.create(name, format, status, emptyList())
                                         backStack[backStack.lastIndex] = Route.DeckDetail(deck.id)
                                     },
                                     onBack = { back() },
@@ -294,11 +294,22 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.DeckDetail> { route ->
+                            val current = DeckStore.deckOrNull(route.id)
+                            var shown by remember { mutableStateOf(current) }
+                            if (current != null) shown = current
+                            val deck = shown ?: return@entry
                             Page {
                                 DeckScreen(
-                                    deckId = route.id,
-                                    onCardClick = { openCard(it.id, it.id) },
+                                    summary = summarize(deck, CollectionStore::ownedQuantity),
+                                    ownedQuantity = CollectionStore::ownedQuantity,
                                     onBack = { back() },
+                                    onCardClick = { card, key -> openCard(card.id, key) },
+                                    onDelete = {
+                                        back()
+                                        DeckStore.delete(route.id)
+                                    },
+                                    onOpenDeck = { backStack.add(Route.DeckDetail(it)) },
+                                    onScanCards = { backStack.add(Route.Scanner) },
                                 )
                             }
                         }

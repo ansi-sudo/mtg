@@ -119,6 +119,7 @@ data class Deck(
     val colors: List<MtgColor>,
     val cards: List<DeckCard>,
     val status: DeckStatus? = null,
+    val commander: Card? = null,
 )
 
 enum class DeckStatus(val label: String) {

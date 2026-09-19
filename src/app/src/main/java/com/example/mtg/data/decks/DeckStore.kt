@@ -1,28 +1,20 @@
 package com.example.mtg.data.decks
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.example.mtg.data.AppData
 import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.db.DeckCardEntity
 import com.example.mtg.data.db.DeckEntity
-import com.example.mtg.data.model.Finish
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckCard
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.data.model.MtgColor
+import com.example.mtg.data.tags.DeckTags
 import java.util.UUID
 
-/**
- * Decks. Same idea as CollectionStore: a light record per deck in memory (card ids + quantities),
- * turned into [Deck] with the cards from CardCache when read, every change written to the database.
- * Colors come from the cards; the cover is the first card added unless one was picked.
- */
 object DeckStore {
 
     private data class Record(
@@ -33,25 +25,25 @@ object DeckStore {
         val coverId: String?,
         val createdAt: Long,
         val cards: List<Pair<String, Int>>,
+        val commanderId: String? = null,
     )
 
     private val records = mutableStateListOf<Record>()
 
     val decks: List<Deck> get() = records.map { it.toDeck() }
 
-    /** Tab on the decks page. Lives here so a newly created dream deck is on screen when you come back. */
-    var shownStatus by mutableStateOf(DeckStatus.Built)
+    fun deck(id: String): Deck = deckOrNull(id)!!
 
-    fun deck(id: String): Deck? = records.firstOrNull { it.id == id }?.toDeck()
+    fun deckOrNull(id: String): Deck? = records.firstOrNull { it.id == id }?.toDeck()
 
     fun quantityIn(deckId: String, cardId: String): Int =
         records.firstOrNull { it.id == deckId }?.cards?.firstOrNull { it.first == cardId }?.second ?: 0
 
-    fun create(name: String, format: DeckFormat, status: DeckStatus): Deck {
+    fun create(name: String, format: DeckFormat, status: DeckStatus, tags: List<String>): Deck {
         val record = Record(newId(), name.trim(), format, status, null, System.currentTimeMillis(), emptyList())
         records += record
-        shownStatus = status
         saveDeck(record)
+        tags.forEach { DeckTags.add(record.id, it) }
         return record.toDeck()
     }
 
@@ -61,15 +53,6 @@ object DeckStore {
     }
 
     fun setStatus(id: String, status: DeckStatus) = update(id) { it.copy(status = status) }
-
-    fun delete(id: String) {
-        records.removeAll { it.id == id }
-        AppData.write {
-            deleteDeckCards(id)
-            deleteDeck(id)
-            deleteUnusedCards()
-        }
-    }
 
     fun maxQuantity(deckId: String, card: Card): Int {
         val record = records.firstOrNull { it.id == deckId } ?: return 0
@@ -88,7 +71,7 @@ object DeckStore {
             existing >= 0 -> record.cards.toMutableList().apply { this[existing] = card.id to quantity }
             else -> record.cards + (card.id to quantity)
         }
-        update(deckId) { it.copy(cards = cards) }
+        update(deckId) { it.copy(cards = cards, commanderId = it.commanderId.takeUnless { id -> quantity <= 0 && id == card.id }) }
         AppData.write {
             if (quantity <= 0) {
                 deleteDeckCard(deckId, card.id)
@@ -99,20 +82,45 @@ object DeckStore {
         }
     }
 
-    /** How many copies of a card (any printing) you own. */
-    fun owned(card: DeckCard): Int =
-        CollectionStore.copies.filter { it.card.name == card.card.name }.sumOf { it.quantity }
-
-    fun ownedCount(deck: Deck): Int = deck.cards.sumOf { minOf(it.quantity, owned(it)) }
-
-    /** What the missing copies would cost at the cheapest known price (the deck's printing). */
-    fun missingCost(deck: Deck): Double = deck.cards.sumOf { dc ->
-        (dc.quantity - owned(dc)).coerceAtLeast(0) * (dc.card.price(Finish.NonFoil) ?: 0.0)
+    fun setCommander(deckId: String, card: Card?): Boolean {
+        if (card != null && quantityIn(deckId, card.id) == 0) {
+            if (maxQuantity(deckId, card) < 1) return false
+            setQuantity(deckId, card, 1)
+        }
+        if (card != null) CardCache.keep(card)
+        update(deckId) { it.copy(commanderId = card?.id) }
+        return true
     }
 
-    /** Plain text list, "4 Lightning Bolt" per line, what most sites can import. */
-    fun exportText(deck: Deck): String =
-        deck.cards.joinToString("\n") { "${it.quantity} ${it.card.name}" }
+    fun addCards(deckId: String, cards: List<Pair<Card, Int>>): Int {
+        var added = 0
+        for ((card, copies) in cards) {
+            val before = quantityIn(deckId, card.id)
+            setQuantity(deckId, card, before + copies)
+            added += quantityIn(deckId, card.id) - before
+        }
+        return added
+    }
+
+    fun duplicate(id: String): Deck {
+        val original = records.first { it.id == id }
+        val copy = original.copy(id = newId(), name = "${original.name} (copy)", createdAt = System.currentTimeMillis())
+        records += copy
+        saveDeck(copy)
+        AppData.write { upsertDeckCards(copy.cards.mapIndexed { i, (cardId, qty) -> DeckCardEntity(copy.id, cardId, qty, i) }) }
+        DeckTags.of(id).forEach { DeckTags.add(copy.id, it) }
+        return copy.toDeck()
+    }
+
+    fun delete(id: String) {
+        records.removeAll { it.id == id }
+        AppData.write {
+            deleteDeckCards(id)
+            deleteDeck(id)
+            deleteUnusedCards()
+        }
+        DeckTags.of(id).forEach { DeckTags.remove(id, it) }
+    }
 
     internal fun load(decks: List<DeckEntity>, cards: List<DeckCardEntity>) {
         val byDeck = cards.groupBy { it.deckId }
@@ -126,6 +134,7 @@ object DeckStore {
                 coverId = d.coverCardId,
                 createdAt = d.createdAt,
                 cards = byDeck[d.id].orEmpty().sortedBy { it.position }.map { it.cardId to it.quantity },
+                commanderId = d.commanderCardId,
             )
         }
     }
@@ -139,22 +148,24 @@ object DeckStore {
     }
 
     private fun saveDeck(r: Record) = AppData.write {
-        upsertDeck(DeckEntity(r.id, r.name, r.format.name, r.status?.name, r.coverId, r.createdAt))
+        upsertDeck(DeckEntity(r.id, r.name, r.format.name, r.status?.name, r.coverId, r.createdAt, r.commanderId))
     }
 
     private fun newId() = "deck-" + UUID.randomUUID()
 
     private fun Record.toDeck(): Deck {
         val deckCards = cards.mapNotNull { (cardId, qty) -> CardCache.get(cardId)?.let { DeckCard(it, qty) } }
-        val identity = deckCards.flatMap { it.card.colorIdentity }.toSet()
+        val commander = commanderId?.let(CardCache::get)
+        val identity = (commander?.colorIdentity ?: deckCards.flatMap { it.card.colorIdentity }).toSet()
         return Deck(
             id = id,
             name = name,
             format = format,
-            cover = coverId?.let(CardCache::get) ?: deckCards.firstOrNull()?.card,
+            cover = coverId?.let(CardCache::get) ?: commander ?: deckCards.firstOrNull()?.card,
             colors = MtgColor.entries.filter { it in identity },
             cards = deckCards,
             status = status,
+            commander = commander,
         )
     }
 }

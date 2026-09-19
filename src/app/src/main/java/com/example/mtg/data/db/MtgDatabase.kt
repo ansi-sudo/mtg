@@ -18,13 +18,6 @@ import com.example.mtg.data.model.Legality
 import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.Rarity
 
-/*
- * Room database. Everything that used to be JSON in SharedPreferences.
- * Cards are stored once and referenced by id from copies and deck cards; cards nobody
- * references anymore get cleaned up (deleteUnusedCards).
- * Enums and lists are stored as plain strings (colorIdentity "BRG", legalities "Modern=Legal;...").
- */
-
 @Entity(tableName = "cards")
 data class CardEntity(
     @PrimaryKey val id: String,
@@ -78,6 +71,7 @@ data class DeckEntity(
     val status: String?,
     val coverCardId: String?,
     val createdAt: Long,
+    val commanderCardId: String? = null,
 )
 
 @Entity(tableName = "deck_cards", primaryKeys = ["deckId", "cardId"], indices = [Index("cardId")])
@@ -99,7 +93,7 @@ data class ValueSnapshotEntity(
 interface MtgDao {
     @Query("SELECT * FROM cards") suspend fun cards(): List<CardEntity>
     @Upsert suspend fun upsertCards(cards: List<CardEntity>)
-    @Query("DELETE FROM cards WHERE id NOT IN (SELECT cardId FROM copies) AND id NOT IN (SELECT cardId FROM deck_cards) AND id NOT IN (SELECT coverCardId FROM decks WHERE coverCardId IS NOT NULL)")
+    @Query("DELETE FROM cards WHERE id NOT IN (SELECT cardId FROM copies) AND id NOT IN (SELECT cardId FROM deck_cards) AND id NOT IN (SELECT coverCardId FROM decks WHERE coverCardId IS NOT NULL) AND id NOT IN (SELECT commanderCardId FROM decks WHERE commanderCardId IS NOT NULL)")
     suspend fun deleteUnusedCards()
 
     @Query("SELECT * FROM copies") suspend fun copies(): List<CopyEntity>
@@ -129,7 +123,7 @@ interface MtgDao {
         CardEntity::class, CopyEntity::class, ContainerEntity::class,
         DeckEntity::class, DeckCardEntity::class, ValueSnapshotEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class MtgDatabase : RoomDatabase() {
@@ -137,7 +131,7 @@ abstract class MtgDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): MtgDatabase =
-            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }
 
@@ -199,5 +193,11 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("ALTER TABLE cards ADD COLUMN tcgplayerUrl TEXT")
         db.execSQL("UPDATE cards SET pricesUpdatedAt = 0")
         db.execSQL("ALTER TABLE value_history ADD COLUMN valueUsd REAL")
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE decks ADD COLUMN commanderCardId TEXT")
     }
 }

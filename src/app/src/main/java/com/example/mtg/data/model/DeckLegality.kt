@@ -1,9 +1,5 @@
 package com.example.mtg.data.model
 
-/*
- * Format legality from Scryfall's per-card legalities + copy limits.
- * Not checked (yet): deck size, sideboard, commander color identity.
- */
 sealed interface DeckLegality {
     data object Legal : DeckLegality
 
@@ -11,15 +7,14 @@ sealed interface DeckLegality {
         val banned: List<Card>,
         val notInFormat: List<Card>,
         val tooManyCopies: List<Card>,
+        val outsideColors: List<Card> = emptyList(),
     ) : DeckLegality {
-        val problemCount: Int get() = (banned + notInFormat + tooManyCopies).distinct().size
+        val problemCount: Int get() = (banned + notInFormat + tooManyCopies + outsideColors).distinct().size
     }
 
-    /** Some card has no legality data (e.g. sample data), so we can't say. */
     data object Unknown : DeckLegality
 }
 
-// Basic lands are the only cards you can run any number of. (Relentless Rats etc. ignored)
 private fun Card.isBasicLand(): Boolean = typeLine.startsWith("Basic Land")
 
 fun Deck.legality(): DeckLegality {
@@ -28,6 +23,8 @@ fun Deck.legality(): DeckLegality {
     val banned = mutableListOf<Card>()
     val notInFormat = mutableListOf<Card>()
     val tooManyCopies = mutableListOf<Card>()
+    val identity = commander?.colorIdentity?.toSet()
+    val outsideColors = mutableListOf<Card>()
     var unknown = false
 
     for (dc in cards) {
@@ -38,10 +35,11 @@ fun Deck.legality(): DeckLegality {
             null -> unknown = true
         }
         if (dc.quantity > copyLimit && !dc.card.isBasicLand()) tooManyCopies += dc.card
+        if (format == DeckFormat.Commander && identity != null && !identity.containsAll(dc.card.colorIdentity)) outsideColors += dc.card
     }
     return when {
-        banned.isNotEmpty() || notInFormat.isNotEmpty() || tooManyCopies.isNotEmpty() ->
-            DeckLegality.NotLegal(banned, notInFormat, tooManyCopies)
+        banned.isNotEmpty() || notInFormat.isNotEmpty() || tooManyCopies.isNotEmpty() || outsideColors.isNotEmpty() ->
+            DeckLegality.NotLegal(banned, notInFormat, tooManyCopies, outsideColors)
         unknown -> DeckLegality.Unknown
         else -> DeckLegality.Legal
     }

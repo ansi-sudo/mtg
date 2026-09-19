@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -47,13 +49,6 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import com.example.mtg.R
 import kotlinx.coroutines.delay
-
-/*
- * Bottom sheet with big expressive action rows, used for "more" menus.
- * Rows slide in one after another, the icon blob morphs from a circle into its shape and spins
- * a quarter turn while pressed, and the row corners go round. Corners of the group are big,
- * between rows small (like SegmentedGroup).
- */
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,7 +88,23 @@ internal fun ActionChevron() {
     )
 }
 
-// Shape that draws a Morph at a given progress, scaled to the size
+@Composable
+internal fun ActionSwitch(checked: Boolean, thumbIcon: Int, onToggle: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Switch(
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        thumbContent = if (checked) {
+            { Icon(painterResource(thumbIcon), null, Modifier.size(SwitchDefaults.IconSize)) }
+        } else null,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = c.onTertiary,
+            checkedTrackColor = c.tertiary,
+            checkedIconColor = c.tertiary,
+        ),
+    )
+}
+
 private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = Path()
@@ -133,7 +144,6 @@ internal fun ActionSheetRow(
     val pressed by interaction.collectIsPressedAsState()
     val morph = remember(shape) { Morph(MaterialShapes.Circle, shape) }
 
-    // danger rows (delete) come in last
     val order = if (danger) count + 5 else index
     val enter = remember { Animatable(0f) }
     val enterSpec = motion.slowSpatialSpec<Float>()

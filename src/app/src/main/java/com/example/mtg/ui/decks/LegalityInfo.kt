@@ -1,19 +1,21 @@
 package com.example.mtg.ui.decks
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -30,12 +32,7 @@ import com.example.mtg.data.model.Deck
 import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.DeckLegality
 import com.example.mtg.data.model.legality
-import kotlinx.coroutines.launch
 
-/**
- * Tap [content] (the legality line) to get a tooltip saying which cards are the problem.
- * Persistent tooltip so it stays until you tap somewhere else.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LegalityInfo(deck: Deck, content: @Composable () -> Unit) {
@@ -45,7 +42,7 @@ internal fun LegalityInfo(deck: Deck, content: @Composable () -> Unit) {
     val tooltip = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberRichTooltipPositionProvider(),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         state = tooltip,
         tooltip = {
             RichTooltip(
@@ -70,10 +67,15 @@ internal fun LegalityInfo(deck: Deck, content: @Composable () -> Unit) {
                             Problem("Banned", legality.banned)
                             Problem("Not allowed in $format", legality.notInFormat)
                             Problem("More than $limit ${if (limit == 1) "copy" else "copies"}", legality.tooManyCopies)
+                            deck.commander?.let { Problem("Outside ${it.name}'s colours", legality.outsideColors) }
                         }
                     }
                     Text(
-                        "Deck size isn't checked here.",
+                        when {
+                            deck.format != DeckFormat.Commander -> "Deck size isn't checked here."
+                            deck.commander == null -> "Deck size isn't checked here, nor colours until you pick a commander (More menu)."
+                            else -> "Deck size isn't checked here."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -107,7 +109,6 @@ private fun Problem(label: String, cards: List<Card>) {
 
 private const val MAX_NAMES = 6
 
-// dotted line under text you can tap for an explanation
 internal fun Modifier.dottedUnderline(color: Color): Modifier = drawBehind {
     val y = size.height - 1.dp.toPx()
     drawLine(
