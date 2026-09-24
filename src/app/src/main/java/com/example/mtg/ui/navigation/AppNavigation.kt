@@ -285,11 +285,11 @@ fun AppNavigation() {
                         entry<Route.NewDeck> {
                             Page {
                                 NewDeckScreen(
-                                    onCreate = { name, format, status ->
-                                        val deck = DeckStore.create(name, format, status, emptyList())
+                                    onClose = { back() },
+                                    onCreate = { request ->
+                                        val deck = DeckStore.create(request.name, request.format, request.status, request.tags)
                                         backStack[backStack.lastIndex] = Route.DeckDetail(deck.id)
                                     },
-                                    onBack = { back() },
                                 )
                             }
                         }
