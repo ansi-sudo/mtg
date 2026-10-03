@@ -1,17 +1,19 @@
 package com.example.mtg.scanner
 
+import com.example.mtg.data.model.Finish
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.mtg.data.model.Finish
 import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.scryfall.ScryfallClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -19,19 +21,19 @@ import java.io.IOException
 sealed interface ScanStatus {
     data object Searching : ScanStatus
     data object LookingUp : ScanStatus
+    data object MatchingArt : ScanStatus
     data class Added(val card: ScryfallCard, val exactPrinting: Boolean) : ScanStatus
+    data class Found(val card: ScryfallCard) : ScanStatus
     data object NotFound : ScanStatus
     data class Error(val message: String) : ScanStatus
 }
 
-/** A row in the scan tray: one printing, how many were scanned. */
 data class SessionEntry(
     val card: ScryfallCard,
     val quantity: Int,
     val exactPrinting: Boolean,
     val foil: Boolean = false,
 ) {
-    // foil and non-foil of the same printing are separate rows
     val key: String get() = if (foil) "${card.id}:foil" else card.id
     val unitPrice: Double?
         get() = card.card.price(if (foil) Finish.Foil else Finish.NonFoil) ?: card.card.price(if (foil) Finish.NonFoil else Finish.Foil)
@@ -41,21 +43,12 @@ data class ScannerUiState(
     val status: ScanStatus = ScanStatus.Searching,
     val session: List<SessionEntry> = emptyList(),
     val torchOn: Boolean = false,
-    /** Foil can't be seen reliably by the camera, so it's a switch: new scans are foil while it's on. */
     val foilMode: Boolean = false,
 ) {
     val cardCount: Int get() = session.sumOf { it.quantity }
     val totalValue: Double get() = session.sumOf { (it.unitPrice ?: 0.0) * it.quantity }
 }
 
-/*
- * Frame -> parse -> (same text in N frames in a row?) -> look it up once -> add to the tray.
- *
- * Waiting for a few stable frames avoids looking up half-read text while the card moves.
- * After a card is added, the same card is ignored until the frame shows something else,
- * so holding a card still doesn't add it 10 times. To add a second copy: move it out and back in.
- * A key that failed isn't retried for a few seconds.
- */
 enum class ScanEvent { Added, Failed }
 
 class ScannerViewModel(
@@ -63,28 +56,48 @@ class ScannerViewModel(
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ScannerUiState())
+    val state: StateFlow<ScannerUiState> = _state.asStateFlow()
+
     private val _events = Channel<ScanEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
-    val state: StateFlow<ScannerUiState> = _state.asStateFlow()
+
+    var lookUpOnly = false
+
+    private val _found = Channel<ScryfallCard>(Channel.BUFFERED)
+    val found = _found.receiveAsFlow()
+
+    fun resetStatus() = _state.update { if (lookupJob?.isActive == true) it else it.copy(status = ScanStatus.Searching) }
 
     private var candidateKey: String? = null
     private var candidateHits = 0
-    private var lookupJob: Job? = null
-    private var lockedKey: String? = null
     private var lastReadableFrameAt = 0L
+    private var lookupJob: Job? = null
     private val recentFailures = mutableMapOf<String, Long>()
 
-    fun onFrame(lines: List<OcrLine>) {
+    private var locked: ScryfallCard? = null
+    private var lockedKeys = mutableSetOf<String>()
+
+    private val artMatcher = ArtMatcher(scryfall)
+
+    @Volatile private var artRequest: CompletableDeferred<CardFingerprint>? = null
+
+    fun wantsArt(): Boolean = artRequest?.isActive == true
+
+    fun onFrame(lines: List<OcrLine>, art: CardFingerprint? = null) {
+        if (art != null) artRequest?.complete(art)
         val now = SystemClock.elapsedRealtime()
         val text = CardTextParser.parse(lines)
         val key = text.lookupKey?.takeIf { CardTextParser.looksLikeCard(lines, text) }
+
         if (key == null) {
-            // nothing readable for a moment = card was taken away
-            if (now - lastReadableFrameAt > UNLOCK_AFTER_MS) lockedKey = null
+            if (now - lastReadableFrameAt > UNLOCK_AFTER_MS) unlock()
+            candidateKey = null
+            candidateHits = 0
             return
         }
         lastReadableFrameAt = now
-        if (key == lockedKey) return
+
+        if (isLockedCard(text, key)) return
         if (lookupJob?.isActive == true) return
         recentFailures[key]?.let { failedAt -> if (now - failedAt < RETRY_FAILED_AFTER_MS) return }
 
@@ -93,42 +106,79 @@ class ScannerViewModel(
             candidateHits = 1
         }
         if (candidateHits < REQUIRED_STABLE_FRAMES) return
+
         candidateKey = null
         candidateHits = 0
+        artRequest = CompletableDeferred()
         lookupJob = viewModelScope.launch { lookup(text, key) }
+    }
+
+    private fun isLockedCard(text: CardText, key: String): Boolean {
+        val card = locked ?: return false
+        if (key in lockedKeys) return true
+        val name = text.name ?: return false
+        return CardTextParser.nameSimilarity(name, card.frontName) >= NAME_MATCH_THRESHOLD
+    }
+
+    private fun unlock() {
+        locked = null
+        lockedKeys.clear()
     }
 
     private suspend fun lookup(text: CardText, key: String) {
         _state.update { it.copy(status = ScanStatus.LookingUp) }
         try {
-            // a misread number can hit a real but different card, so the name has to agree
-            val byNumber = if (text.hasCollectorInfo) {
-                scryfall.cardBySetAndNumber(text.setCode!!, text.collectorNumber!!, text.language)
-                    ?.takeIf { found ->
-                        text.name == null || CardTextParser.nameSimilarity(text.name, found.frontName) >= NAME_MATCH_THRESHOLD
-                    }
-            } else null
-            val card = byNumber ?: text.name?.let { scryfall.cardByFuzzyName(it) }
-            if (card == null) {
+            val result = identify(text)
+            if (result == null) {
                 recentFailures[key] = SystemClock.elapsedRealtime()
                 _state.update { it.copy(status = ScanStatus.NotFound) }
                 _events.send(ScanEvent.Failed)
                 return
             }
-            lockedKey = key
-            addToSession(card, exact = byNumber != null)
+            val (card, exact) = result
+            locked = card
+            lockedKeys.add(key)
+            if (lookUpOnly) {
+                _state.update { it.copy(status = ScanStatus.Found(card)) }
+                _events.send(ScanEvent.Added)
+                _found.send(card)
+                return
+            }
+            addToSession(card, exact)
+            _state.update { it.copy(status = ScanStatus.Added(card, exact)) }
             _events.send(ScanEvent.Added)
-            _state.update { it.copy(status = ScanStatus.Added(card, byNumber != null)) }
         } catch (e: IOException) {
             recentFailures[key] = SystemClock.elapsedRealtime()
             _state.update { it.copy(status = ScanStatus.Error("Network error. Are you online?")) }
             _events.send(ScanEvent.Failed)
+        } finally {
+            artRequest?.cancel()
+            artRequest = null
         }
     }
 
-    // newest on top; scanning a card again moves it up and counts it
-    private fun addToSession(card: ScryfallCard, exact: Boolean) = _state.update { state ->
-        val foil = state.foilMode
+    private suspend fun identify(text: CardText): Pair<ScryfallCard, Boolean>? {
+        if (text.hasCollectorInfo) {
+            val byNumber = scryfall.cardBySetAndNumber(text.setCode!!, text.collectorNumber!!, text.language)
+            val nameAgrees = text.name == null || byNumber == null ||
+                CardTextParser.nameSimilarity(text.name, byNumber.frontName) >= NAME_MATCH_THRESHOLD
+            if (byNumber != null && nameAgrees) return byNumber to true
+        }
+        val name = text.name ?: return null
+        val named = scryfall.cardByFuzzyName(name) ?: return null
+
+        val seen = withTimeoutOrNull(ART_WAIT_MS) { artRequest?.await() } ?: return named to false
+        _state.update { it.copy(status = ScanStatus.MatchingArt) }
+        val match = artMatcher.bestPrinting(named.name, seen, preferSet = text.setCode) ?: return named to false
+        val printing = text.language?.takeIf { it != "en" }
+            ?.let { scryfall.cardBySetAndNumber(match.card.setCode, match.card.collectorNumber, it) }
+            ?.takeIf { it.lang == text.language }
+            ?: match.card
+        return printing to match.confident
+    }
+
+    private fun addToSession(card: ScryfallCard, exact: Boolean, foilOverride: Boolean? = null) = _state.update { state ->
+        val foil = foilOverride ?: state.foilMode
         val existing = state.session.indexOfFirst { it.card.id == card.id && it.foil == foil }
         val session = if (existing >= 0) {
             state.session.toMutableList().apply {
@@ -151,16 +201,79 @@ class ScannerViewModel(
         )
     }
 
+    fun addTestCards() {
+        if (lookupJob?.isActive == true) return
+        lookupJob = viewModelScope.launch {
+            _state.update { it.copy(status = ScanStatus.LookingUp) }
+            try {
+                for (test in TEST_CARDS) {
+                    val card = scryfall.cardBySetAndNumber(test.set, test.number, "en") ?: continue
+                    repeat(test.quantity) { addToSession(card, test.exact, test.foil) }
+                }
+                _state.update { it.copy(status = ScanStatus.Searching) }
+            } catch (e: IOException) {
+                _state.update { it.copy(status = ScanStatus.Error("Network error. Are you online?")) }
+            }
+        }
+    }
+
+    fun clearSession() = _state.update { it.copy(session = emptyList(), status = ScanStatus.Searching) }
+
+    private var discarded: List<SessionEntry> = emptyList()
+
+    fun discardSession() {
+        discarded = _state.value.session
+        clearSession()
+    }
+
+    fun undoDiscard() {
+        val restored = discarded
+        discarded = emptyList()
+        if (restored.isEmpty()) return
+        _state.update { state ->
+            val merged = restored.map { old ->
+                val newer = state.session.firstOrNull { it.key == old.key } ?: return@map old
+                old.copy(quantity = old.quantity + newer.quantity, exactPrinting = old.exactPrinting || newer.exactPrinting)
+            }
+            val restoredKeys = restored.map { it.key }.toSet()
+            state.copy(session = state.session.filterNot { it.key in restoredKeys } + merged)
+        }
+    }
+
+    fun switchFinish(key: String, all: Boolean) = _state.update { state ->
+        val entry = state.session.firstOrNull { it.key == key } ?: return@update state
+        val moved = if (all) entry.quantity else 1
+        val target = entry.copy(foil = !entry.foil, quantity = moved)
+        val twin = state.session.firstOrNull { it.key == target.key }
+        val session = state.session.mapNotNull {
+            when (it.key) {
+                key -> it.copy(quantity = it.quantity - moved).takeIf { left -> left.quantity > 0 }
+                target.key -> it.copy(quantity = it.quantity + moved)
+                else -> it
+            }
+        }
+        state.copy(session = if (twin == null) listOf(target) + session else session)
+    }
+
     fun toggleFoilMode() = _state.update { it.copy(foilMode = !it.foilMode) }
 
     fun toggleTorch() = _state.update { it.copy(torchOn = !it.torchOn) }
 
-    fun clearSession() = _state.update { it.copy(session = emptyList(), status = ScanStatus.Searching) }
+    private data class TestCard(val set: String, val number: String, val quantity: Int = 1, val foil: Boolean = false, val exact: Boolean = true)
 
     private companion object {
+        val TEST_CARDS = listOf(
+            TestCard("dmu", "107"),
+            TestCard("2xm", "129", quantity = 2, foil = true),
+            TestCard("m10", "146", quantity = 3),
+            TestCard("mh2", "138"),
+            TestCard("dmu", "108", exact = false),
+        )
+
         const val REQUIRED_STABLE_FRAMES = 2
+        const val UNLOCK_AFTER_MS = 700L
         const val RETRY_FAILED_AFTER_MS = 4_000L
-        const val UNLOCK_AFTER_MS = 1_200L
-        const val NAME_MATCH_THRESHOLD = 0.6
+        const val NAME_MATCH_THRESHOLD = 0.75
+        const val ART_WAIT_MS = 1_500L
     }
 }

@@ -1,5 +1,7 @@
 package com.example.mtg.scanner
 
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
 import androidx.annotation.OptIn
@@ -10,18 +12,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
-/** One line of recognized text. x/y = center, relative to the guide frame (0..1 = inside). */
-data class OcrLine(val text: String, val x: Float, val y: Float)
-
-/*
- * Runs ML Kit text recognition on camera frames (on-device, latin script only for now).
- * CameraX drops frames while we're busy (STRATEGY_KEEP_ONLY_LATEST), so no queue builds up.
- * The proxy MUST be closed when ML Kit is done, otherwise no new frames arrive.
- *
- * Coordinates: ML Kit boxes are in the rotated image. The preview only shows the crop rect
- * (FILL_CENTER), so the guide frame is placed inside the visible part, same as on screen.
- */
-class CardTextAnalyzer(private val onLines: (List<OcrLine>) -> Unit) : ImageAnalysis.Analyzer {
+class CardTextAnalyzer(
+    private val onLines: (List<OcrLine>, CardFingerprint?) -> Unit,
+    private val wantsArt: () -> Boolean = { false },
+) : ImageAnalysis.Analyzer {
 
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
@@ -40,6 +34,7 @@ class CardTextAnalyzer(private val onLines: (List<OcrLine>) -> Unit) : ImageAnal
             left = visible.left.toFloat(),
             top = visible.top.toFloat(),
         )
+        val art = if (wantsArt()) runCatching { fingerprint(imageProxy, rotation, guide) }.getOrNull() else null
 
         recognizer.process(InputImage.fromMediaImage(mediaImage, rotation))
             .addOnSuccessListener { text ->
@@ -47,13 +42,31 @@ class CardTextAnalyzer(private val onLines: (List<OcrLine>) -> Unit) : ImageAnal
                     val box = line.boundingBox ?: return@mapNotNull null
                     toGuideSpace(line.text, box, guide)
                 }
-                onLines(lines)
+                onLines(lines, art)
             }
-            .addOnFailureListener { onLines(emptyList()) }
+            .addOnFailureListener { onLines(emptyList(), null) }
             .addOnCompleteListener { imageProxy.close() }
     }
 
     fun close() = recognizer.close()
+
+    private fun fingerprint(imageProxy: ImageProxy, rotation: Int, guide: RectF): CardFingerprint {
+        val raw = imageProxy.toBitmap()
+        val upright = if (rotation == 0) raw else
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rotation.toFloat()) }, false)
+                .also { raw.recycle() }
+        val left = guide.left.toInt().coerceIn(0, upright.width - 1)
+        val top = guide.top.toInt().coerceIn(0, upright.height - 1)
+        val card = Bitmap.createBitmap(
+            upright, left, top,
+            guide.width().toInt().coerceAtMost(upright.width - left),
+            guide.height().toInt().coerceAtMost(upright.height - top),
+        )
+        return CardFingerprint.of(card).also {
+            card.recycle()
+            upright.recycle()
+        }
+    }
 
     private fun toGuideSpace(text: String, box: Rect, guide: RectF): OcrLine? {
         val x = (box.exactCenterX() - guide.left) / guide.width()

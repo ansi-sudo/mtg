@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.mtg.R
 import com.example.mtg.data.settings.PriceSettings
+import com.example.mtg.data.settings.ScanSettings
 import com.example.mtg.data.settings.TabTransition
 import com.example.mtg.data.settings.ThemeMode
 import com.example.mtg.data.settings.ThemePalette
@@ -62,7 +63,7 @@ fun SettingsScreen(onBack: () -> Unit, onPages: () -> Unit = {}, onScanning: () 
             listOf(
                 SegmentedEntry("Pages", "What each page shows", R.drawable.ic_home, onClick = onPages),
                 SegmentedEntry("Prices", "${PriceSettings.market.label} · ${PriceSettings.market.currency}", R.drawable.ic_trending_up, onClick = onPrices),
-                SegmentedEntry("Scanning", "Sound and vibration", R.drawable.ic_document_scanner, onClick = onScanning),
+                SegmentedEntry("Scanning", "${ScanSettings.defaultMode.label} by default", R.drawable.ic_document_scanner, onClick = onScanning),
             ),
         )
         SubPageSection("Mode")

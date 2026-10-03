@@ -1,18 +1,6 @@
 package com.example.mtg.scanner
 
-/*
- * Turns OCR lines (positions relative to the guide frame) into what we need to look a card up.
- *
- * Card layout (roughly, y from the top of the card):
- *   0.00-0.20  name (left), mana cost (right)
- *   0.55-0.60  type line
- *   0.80-1.00  collector line, bottom left:
- *                2014-2022:  "141/280 C"  +  "M20 • EN  Artist Name"
- *                2023+:      "R 0138"     +  "MH2 · EN  Artist Name"
- *              power/toughness is bottom RIGHT, that's why we only look at x <= 0.6
- *
- * Set + number identifies the exact printing (best case). Otherwise fall back to the name.
- */
+data class OcrLine(val text: String, val x: Float, val y: Float)
 
 data class CardText(
     val name: String? = null,
@@ -22,7 +10,6 @@ data class CardText(
 ) {
     val hasCollectorInfo: Boolean get() = setCode != null && collectorNumber != null
 
-    /** Identifies "the same card" between frames, so we don't look it up 30 times a second. */
     val lookupKey: String?
         get() = when {
             hasCollectorInfo -> "cn:$setCode/$collectorNumber/${language ?: ""}"
@@ -38,14 +25,12 @@ object CardTextParser {
     private const val COLLECTOR_MIN_Y = 0.8f
     private const val COLLECTOR_MAX_X = 0.6f
 
-    // Printed language codes -> Scryfall's lang codes. Some old cards print SP for Spanish etc.
     private val LANGUAGES = mapOf(
         "EN" to "en", "DE" to "de", "FR" to "fr", "IT" to "it", "ES" to "es", "SP" to "es",
         "PT" to "pt", "JP" to "ja", "JA" to "ja", "KO" to "ko", "KR" to "ko", "RU" to "ru",
         "CS" to "zhs", "ZHS" to "zhs", "CT" to "zht", "ZHT" to "zht", "PH" to "ph",
     )
 
-    // "M20 • EN", "MH2·DE", "ONE EN". OCR reads the dot as all sorts of things.
     private val SET_AND_LANG = Regex(
         """(?<![A-Z0-9])([A-Z0-9]{3,5})\s*[•·.*\-+,°]?\s*(${LANGUAGES.keys.joinToString("|")})(?![A-Za-z])"""
     )
@@ -58,11 +43,23 @@ object CardTextParser {
 
     private val BARE_NUMBER = Regex("""^\s*(\d{3,4}[a-z]?)\s*$""")
 
-    /**
-     * Is this text really a card and not a book page, a deck box, a playmat...?
-     * Collector info is enough; otherwise a name plus a type word on the type line
-     * (in the languages cards get printed in, old "Summon X" too).
-     */
+    fun parse(lines: List<OcrLine>): CardText {
+        val sorted = lines.sortedBy { it.y }
+
+        val collectorLines = sorted.filter { it.y >= COLLECTOR_MIN_Y && it.x <= COLLECTOR_MAX_X }
+        val setMatch = collectorLines.asReversed().firstNotNullOfOrNull { line ->
+            SET_AND_LANG.findAll(line.text).lastOrNull { m -> m.groupValues[1].any { it.isLetter() } }
+        }
+        val number = if (setMatch != null) findCollectorNumber(collectorLines) else null
+
+        return CardText(
+            name = findName(sorted),
+            setCode = setMatch?.takeIf { number != null }?.groupValues?.get(1)?.lowercase(),
+            collectorNumber = number,
+            language = setMatch?.takeIf { number != null }?.groupValues?.get(2)?.let { LANGUAGES[it] },
+        )
+    }
+
     fun looksLikeCard(lines: List<OcrLine>, text: CardText = parse(lines)): Boolean {
         if (text.hasCollectorInfo) return true
         if (text.name == null) return false
@@ -85,30 +82,11 @@ object CardTextParser {
         ).joinToString("|", prefix = "(?i)(?<![\\p{L}])(", postfix = ")"),
     )
 
-    fun parse(lines: List<OcrLine>): CardText {
-        val sorted = lines.sortedBy { it.y }
-
-        val collectorLines = sorted.filter { it.y >= COLLECTOR_MIN_Y && it.x <= COLLECTOR_MAX_X }
-        // set code must contain a letter, otherwise "141 EN" style garbage matches
-        val setMatch = collectorLines.asReversed().firstNotNullOfOrNull { line ->
-            SET_AND_LANG.findAll(line.text).lastOrNull { m -> m.groupValues[1].any { it.isLetter() } }
-        }
-        val number = if (setMatch != null) findCollectorNumber(collectorLines) else null
-
-        return CardText(
-            name = findName(sorted),
-            setCode = setMatch?.takeIf { number != null }?.groupValues?.get(1)?.lowercase(),
-            collectorNumber = number,
-            language = setMatch?.takeIf { number != null }?.groupValues?.get(2)?.let { LANGUAGES[it] },
-        )
-    }
-
     private fun findCollectorNumber(lines: List<OcrLine>): String? {
         val patterns = listOf(NUMBER_WITH_TOTAL, RARITY_THEN_NUMBER, NUMBER_THEN_RARITY, BARE_NUMBER)
         for (pattern in patterns) {
             for (line in lines) {
                 val raw = pattern.find(line.text)?.groupValues?.get(1) ?: continue
-                // 2023+ cards print 0138, Scryfall wants 138
                 return raw.trimStart('0').ifEmpty { "0" }
             }
         }
@@ -128,7 +106,6 @@ object CardTextParser {
 
     fun normalizeName(name: String): String = name.substringBefore(" // ").lowercase().filter { it.isLetter() }
 
-    /** 0..1, 1 = same name. Levenshtein on the normalized names, so OCR typos still match. */
     fun nameSimilarity(a: String, b: String): Double {
         val x = normalizeName(a)
         val y = normalizeName(b)

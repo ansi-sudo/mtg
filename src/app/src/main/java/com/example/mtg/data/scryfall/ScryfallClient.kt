@@ -18,21 +18,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/*
- * Scryfall API (https://scryfall.com/docs/api)
- *  - needs a User-Agent and an Accept header, otherwise requests can get blocked
- *  - asks for 50-100 ms between requests
- *  - /cards/search returns 404 when nothing matches (not an empty list!)
- *  - prices.eur / eur_foil are Cardmarket prices, usd / usd_foil TCGplayer, updated once a day
- *
- * Plain HttpURLConnection + org.json for now, no need for retrofit yet.
- */
-
 data class SearchPage(val cards: List<Card>, val total: Int, val hasMore: Boolean)
 
 class ScryfallClient {
 
-    /** Exact printing. Tries the printed language first, then English. */
     suspend fun cardBySetAndNumber(setCode: String, collectorNumber: String, lang: String? = null): ScryfallCard? {
         val base = "$API/cards/${enc(setCode.lowercase())}/${enc(collectorNumber)}"
         if (lang != null && lang != "en") {
@@ -41,11 +30,25 @@ class ScryfallClient {
         return get(base)
     }
 
-    /** Fuzzy name match ("lightnng bolt" works). Returns Scryfall's default printing. */
     suspend fun cardByFuzzyName(name: String, setCode: String? = null): ScryfallCard? {
         val setParam = setCode?.let { "&set=${enc(it.lowercase())}" } ?: ""
         return get("$API/cards/named?fuzzy=${enc(name)}$setParam")
     }
+
+    suspend fun printingsOf(name: String, max: Int = 175): List<ScryfallCard> {
+        val query = enc("!\"$name\" game:paper")
+        var url: String? = "$API/cards/search?q=$query&unique=prints&order=released&dir=desc&include_variations=true"
+        val out = mutableListOf<ScryfallCard>()
+        while (url != null && out.size < max) {
+            val json = getJson(url) ?: break
+            val data = json.optJSONArray("data") ?: break
+            for (i in 0 until data.length()) runCatching { out += parseScanned(data.getJSONObject(i)) }
+            url = if (json.optBoolean("has_more")) json.optString("next_page").ifEmpty { null } else null
+        }
+        return out.take(max)
+    }
+
+    suspend fun cardById(id: String): Card? = getJson("$API/cards/${enc(id)}")?.let(::parseCard)
 
     suspend fun search(query: String, page: Int = 1): SearchPage {
         val json = getJson("$API/cards/search?q=${enc(query)}&order=edhrec&page=$page")
@@ -55,10 +58,9 @@ class ScryfallClient {
         return SearchPage(cards, json.optInt("total_cards", cards.size), json.optBoolean("has_more"))
     }
 
-    suspend fun cardById(id: String): Card? = getJson("$API/cards/${enc(id)}")?.let(::parseCard)
-
-    /** Many cards at once with /cards/collection, 75 per request (Scryfall's limit). */
     suspend fun cardsByIds(ids: List<String>): List<Card> = collection("id", ids)
+
+    suspend fun cardsByNames(names: List<String>): List<Card> = collection("name", names)
 
     private suspend fun collection(key: String, values: List<String>): List<Card> = values.distinct().chunked(75).flatMap { batch ->
         val body = JSONObject().put(
@@ -70,10 +72,6 @@ class ScryfallClient {
         (0 until data.length()).mapNotNull { runCatching { parseCard(data.getJSONObject(it)) }.getOrNull() }
     }
 
-    /**
-     * Art Series card showing the same illustration as this printing, if one was released.
-     * Matched by illustration_id, so a reprint with new art doesn't get the old art card.
-     */
     suspend fun artSeriesOf(name: String, setCode: String, collectorNumber: String): ArtRelease? {
         val printing = getJson("$API/cards/${enc(setCode.lowercase())}/${enc(collectorNumber)}") ?: return null
         val arts = buildSet {
@@ -89,7 +87,6 @@ class ScryfallClient {
         val data = json.optJSONArray("data") ?: return null
         for (i in 0 until data.length()) {
             val card = data.getJSONObject(i)
-            // art cards are double faced: two different arts, one per face
             val faces = card.optJSONArray("card_faces") ?: continue
             for (f in 0 until faces.length()) {
                 val face = faces.optJSONObject(f) ?: continue
@@ -129,8 +126,7 @@ class ScryfallClient {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray()) }
             when (val code = connection.responseCode) {
                 200 -> JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                // 400 = query syntax Scryfall doesn't understand (happens while typing "t:" etc)
-                404, 400 -> null
+                404 -> null
                 else -> throw IOException("Scryfall returned HTTP $code")
             }
         } finally {
@@ -158,6 +154,7 @@ class ScryfallClient {
             lang = json.optString("lang", "en"),
             imageSmall = images?.stringOrNull("small"),
             imageNormal = card.imageNormal,
+            imageBack = card.imageBack,
             priceEur = card.priceEur,
             priceEurFoil = card.priceEurFoil,
             card = card,
@@ -172,7 +169,6 @@ class ScryfallClient {
         private val rateLimitMutex = Mutex()
         private var lastRequestAt = 0L
 
-        // our formats -> Scryfall's keys in "legalities"
         private val FORMATS = mapOf(
             DeckFormat.Commander to "commander",
             DeckFormat.Modern to "modern",
@@ -182,15 +178,13 @@ class ScryfallClient {
         )
 
         fun parseCard(json: JSONObject): Card {
-            // double faced cards have no top level image_uris, the images are per face
             val faces = json.optJSONArray("card_faces")
             val front = faces?.optJSONObject(0)
             val images = json.optJSONObject("image_uris") ?: front?.optJSONObject("image_uris")
-            // split/adventure cards have card_faces too but one image, only real DFCs have a back
             val backImages = if (json.has("image_uris")) null else faces?.optJSONObject(1)?.optJSONObject("image_uris")
             val prices = json.optJSONObject("prices")
-            val identity = json.optJSONArray("color_identity")
             val legal = json.optJSONObject("legalities")
+            val identity = json.optJSONArray("color_identity")
             return Card(
                 id = json.getString("id"),
                 name = json.getString("name"),

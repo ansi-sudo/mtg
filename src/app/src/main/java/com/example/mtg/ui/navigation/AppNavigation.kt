@@ -11,6 +11,7 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -19,16 +20,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -37,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,6 +59,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
@@ -63,7 +72,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
@@ -72,6 +88,8 @@ import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Finish
+import com.example.mtg.data.settings.ScanMode
+import com.example.mtg.data.settings.ScanSettings
 import com.example.mtg.data.settings.TabTransition
 import com.example.mtg.data.settings.ThemeSettings
 import com.example.mtg.scanner.ScannerScreen
@@ -95,6 +113,7 @@ import com.example.mtg.ui.settings.PageSettingsScreen
 import com.example.mtg.ui.settings.PriceSettingsScreen
 import com.example.mtg.ui.settings.ScanSettingsScreen
 import com.example.mtg.ui.settings.SettingsScreen
+import com.example.mtg.ui.settings.icon
 import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
 import kotlin.math.roundToInt
@@ -124,7 +143,7 @@ sealed interface Route {
     data class Container(val id: String) : Route
     data class CardDetail(val cardId: String, val sharedKey: String, val finish: Finish? = null) : Route
     data class DeckDetail(val id: String) : Route
-    data object Scanner : Route
+    data class Scanner(val bulk: Boolean = false, val deckId: String? = null) : Route
     data object NewDeck : Route
     data object NewPlace : Route
     data object Settings : Route
@@ -191,12 +210,38 @@ fun AppNavigation() {
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut(),
             ) {
+                var menuOpen by remember { mutableStateOf(false) }
+                val scanOptions = ScanMode.entries
+                    .sortedBy { it != ScanSettings.defaultMode }
+                    .reversed()
+                    .map { FabAction(it.label, it.icon(), Route.Scanner(bulk = it == ScanMode.Bulk)) }
                 val action = when (currentTab) {
                     Route.Collection -> FabAction("New collection", R.drawable.ic_add, Route.NewPlace)
                     Route.Decks -> FabAction("New deck", R.drawable.ic_add, Route.NewDeck)
-                    else -> FabAction("Scan", R.drawable.ic_document_scanner, Route.Scanner)
+                    else -> FabAction(
+                        "Scan",
+                        if (menuOpen) R.drawable.ic_close else ScanSettings.defaultMode.icon(),
+                        Route.Scanner(bulk = ScanSettings.defaultMode == ScanMode.Bulk),
+                        menu = scanOptions,
+                    )
                 }
-                ContextFab(currentTab, action, onClick = { backStack.add(action.route) })
+                val tapMenu = action.menu.isNotEmpty() && ScanSettings.tapOpensMenu
+                val holdMenu = action.menu.isNotEmpty() && !ScanSettings.tapOpensMenu && ScanSettings.holdOpensMenu
+                Box {
+                    ContextFab(
+                        currentTab, action,
+                        onClick = { if (tapMenu) menuOpen = true else backStack.add(action.route) },
+                        onLongClick = if (holdMenu) ({ menuOpen = true }) else null,
+                    )
+                    if (action.menu.isNotEmpty()) {
+                        FabMenu(
+                            open = menuOpen,
+                            options = action.menu,
+                            onDismiss = { menuOpen = false },
+                            onClick = { option -> menuOpen = false; backStack.add(option.route) },
+                        )
+                    }
+                }
             }
         },
     ) { padding ->
@@ -246,7 +291,7 @@ fun AppNavigation() {
                             TabPage {
                                 UserScreen(
                                     onLifeClick = { backStack.add(Route.LifeSetup) },
-                                    onScanClick = { backStack.add(Route.Scanner) },
+                                    onScanClick = { backStack.add(Route.Scanner()) },
                                     onSettingsClick = { backStack.add(Route.Settings) },
                                     onAboutClick = { backStack.add(Route.About) },
                                 )
@@ -309,7 +354,7 @@ fun AppNavigation() {
                                         DeckStore.delete(route.id)
                                     },
                                     onOpenDeck = { backStack.add(Route.DeckDetail(it)) },
-                                    onScanCards = { backStack.add(Route.Scanner) },
+                                    onScanCards = { backStack.add(Route.Scanner(bulk = true, deckId = route.id)) },
                                 )
                             }
                         }
@@ -326,7 +371,16 @@ fun AppNavigation() {
                                 LifeCounterScreen(onExit = { back() }, pickFirstOnStart = route.pickFirst)
                             }
                         }
-                        entry<Route.Scanner> { Page { Box(Modifier.statusBarsPadding()) { ScannerScreen() } } }
+                        entry<Route.Scanner> { route ->
+                            Page {
+                                ScannerScreen(
+                                    bulk = route.bulk,
+                                    deckId = route.deckId,
+                                    onCardFound = { id -> openCard(id, "scan-$id") },
+                                    onDone = { back() },
+                                )
+                            }
+                        }
                         entry<Route.Settings> {
                             Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }, onScanning = { backStack.add(Route.ScanningSettings) }, onPrices = { backStack.add(Route.PriceSettings) }) }
                         }
@@ -476,8 +530,7 @@ private fun WithNavScope(content: @Composable () -> Unit) {
     )
 }
 
-// TODO: long press for a menu with more actions?
-private data class FabAction(val label: String, @param:DrawableRes val icon: Int, val route: Route)
+private data class FabAction(val label: String, @param:DrawableRes val icon: Int, val route: Route, val menu: List<FabAction> = emptyList())
 
 @Composable
 private fun ContextFab(tab: Route.Tab, action: FabAction, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
@@ -556,6 +609,53 @@ private fun ContextFab(tab: Route.Tab, action: FabAction, onClick: () -> Unit, o
     }
 }
 
+
+@Composable
+private fun FabMenu(open: Boolean, options: List<FabAction>, onDismiss: () -> Unit, onClick: (FabAction) -> Unit) {
+    val visible = remember { MutableTransitionState(false) }
+    visible.targetState = open
+    if (!visible.currentState && !visible.targetState) return
+    val shadow = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val gap = with(LocalDensity.current) { 8.dp.roundToPx() } - shadow
+    val position = remember(gap, shadow) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+                IntOffset(anchorBounds.right - popupContentSize.width + shadow, anchorBounds.top - popupContentSize.height - gap)
+        }
+    }
+    Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Column(horizontalAlignment = Alignment.End) {
+            options.forEachIndexed { i, option ->
+                val delay = (options.size - 1 - i) * 40
+                AnimatedVisibility(
+                    visibleState = visible,
+                    enter = fadeIn(tween(160, delay)) +
+                        scaleIn(tween(220, delay), initialScale = 0.6f, transformOrigin = TransformOrigin(1f, 1f)) +
+                        slideInVertically(tween(220, delay)) { it / 2 },
+                    exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f, transformOrigin = TransformOrigin(1f, 1f)),
+                ) {
+                    Surface(
+                        onClick = { onClick(option) },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shadowElevation = 3.dp,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            Modifier.height(56.dp).padding(start = 16.dp, end = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(painterResource(option.icon), null)
+                            Text(option.label, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 private class FrameSpring(initial: Float, private val stiffness: Float, dampingRatio: Float) {
     private val damping = 2f * dampingRatio * kotlin.math.sqrt(stiffness)
