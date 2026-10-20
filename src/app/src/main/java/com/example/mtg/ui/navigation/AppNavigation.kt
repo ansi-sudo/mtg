@@ -109,6 +109,7 @@ import com.example.mtg.ui.home.homeState
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.life.LifeSetupScreen
 import com.example.mtg.ui.search.SearchScreen
+import com.example.mtg.ui.settings.AppearanceSettingsScreen
 import com.example.mtg.ui.settings.PageSettingsScreen
 import com.example.mtg.ui.settings.PriceSettingsScreen
 import com.example.mtg.ui.settings.ScanSettingsScreen
@@ -147,9 +148,10 @@ sealed interface Route {
     data object NewDeck : Route
     data object NewPlace : Route
     data object Settings : Route
+    data object AppearanceSettings : Route
     data object PagesSettings : Route
     data object ScanningSettings : Route
-    data object PriceSettings : Route
+    data object PricesSettings : Route
     data object About : Route
     data object LifeSetup : Route
     data class LifeCounter(val pickFirst: Boolean = false) : Route
@@ -382,11 +384,20 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.Settings> {
-                            Page { SettingsScreen(onBack = { back() }, onPages = { backStack.add(Route.PagesSettings) }, onScanning = { backStack.add(Route.ScanningSettings) }, onPrices = { backStack.add(Route.PriceSettings) }) }
+                            Page {
+                                SettingsScreen(
+                                    onBack = { back() },
+                                    onAppearanceClick = { backStack.add(Route.AppearanceSettings) },
+                                    onPagesClick = { backStack.add(Route.PagesSettings) },
+                                    onScanningClick = { backStack.add(Route.ScanningSettings) },
+                                    onPricesClick = { backStack.add(Route.PricesSettings) },
+                                )
+                            }
                         }
+                        entry<Route.AppearanceSettings> { Page { AppearanceSettingsScreen(onBack = { back() }) } }
                         entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { back() }) } }
                         entry<Route.ScanningSettings> { Page { ScanSettingsScreen(onBack = { back() }) } }
-                        entry<Route.PriceSettings> { Page { PriceSettingsScreen(onBack = { back() }) } }
+                        entry<Route.PricesSettings> { Page { PriceSettingsScreen(onBack = { back() }) } }
                         entry<Route.About> { Page { AboutScreen(onBack = { back() }) } }
                         entry<Route.CardDetail>(metadata = CardPageTransitions) { route ->
                             // after process death only the id survives, so the card may have to be fetched again
