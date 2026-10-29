@@ -279,7 +279,13 @@ fun AppNavigation() {
                             }
                         }
                         entry<Route.Search>(metadata = TabTransitions) {
-                            TabPage { SearchScreen(onCardClick = { card, key -> openCard(card.id, key) }) }
+                            TabPage {
+                                SearchScreen(
+                                    owned = CollectionStore.ownedPrintings.sortedWith(compareBy({ it.card.name }, { it.finish })),
+                                    ownedQuantity = CollectionStore::ownedQuantity,
+                                    onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
+                                )
+                            }
                         }
                         entry<Route.Decks>(metadata = TabTransitions) {
                             TabPage {
