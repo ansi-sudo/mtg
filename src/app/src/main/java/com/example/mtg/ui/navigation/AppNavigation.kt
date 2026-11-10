@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -87,6 +88,7 @@ import com.example.mtg.R
 import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
 import com.example.mtg.data.settings.ScanMode
 import com.example.mtg.data.settings.ScanSettings
@@ -406,11 +408,29 @@ fun AppNavigation() {
                         entry<Route.PricesSettings> { Page { PriceSettingsScreen(onBack = { back() }) } }
                         entry<Route.About> { Page { AboutScreen(onBack = { back() }) } }
                         entry<Route.CardDetail>(metadata = CardPageTransitions) { route ->
-                            // after process death only the id survives, so the card may have to be fetched again
                             val card by produceState(CardCache.get(route.cardId), route.cardId) {
                                 if (value == null) value = runCatching { CardCache.fetch(route.cardId) }.getOrNull()
                             }
-                            Page { card?.let { CardDetailScreen(it, sharedKey = route.sharedKey, onBack = { back() }, initialFinish = route.finish) } }
+                            val shownCard: Card = card ?: run {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                                return@entry
+                            }
+                            Page {
+                                CardDetailScreen(
+                                    card = CardCache.get(route.cardId) ?: shownCard,
+                                    sharedKey = route.sharedKey,
+                                    initialFinish = route.finish,
+                                    copies = CollectionStore.copiesOf(route.cardId),
+                                    containerName = { CollectionStore.container(it)?.name ?: "Unknown place" },
+                                    onRemoveCopy = { CollectionStore.changeQuantity(it, -1) },
+                                    onMoveFinish = { toFoil -> CollectionStore.moveFinish(route.cardId, toFoil) },
+                                    onBack = { back() },
+                                    decks = DeckStore.decks.mapNotNull { d ->
+                                        d.cards.firstOrNull { it.card.id == route.cardId }?.let { d to it.quantity }
+                                    },
+                                    onOpenDeck = { backStack.add(Route.DeckDetail(it)) },
+                                )
+                            }
                         }
                     },
                 )
