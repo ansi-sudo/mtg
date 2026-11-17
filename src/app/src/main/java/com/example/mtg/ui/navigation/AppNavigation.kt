@@ -1,138 +1,142 @@
 package com.example.mtg.ui.navigation
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.animation.core.MutableTransitionState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.Layout
 
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItemDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.animation.core.spring
+import com.example.mtg.data.settings.ThemeSettings
+import com.example.mtg.data.settings.TabTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.ContentTransform
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.EnterExitState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.example.mtg.R
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import com.example.mtg.data.CardCache
 import com.example.mtg.data.CollectionStore
-import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
-import com.example.mtg.data.settings.ScanMode
-import com.example.mtg.data.settings.ScanSettings
-import com.example.mtg.data.settings.TabTransition
-import com.example.mtg.data.settings.ThemeSettings
 import com.example.mtg.scanner.ScannerScreen
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
 import com.example.mtg.ui.collection.ContainerScreen
-import com.example.mtg.ui.collection.NewPlaceScreen
 import com.example.mtg.ui.collection.collectionState
-import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
-import com.example.mtg.ui.components.LocalSharedTransitionScope
-import com.example.mtg.ui.decks.DeckScreen
-import com.example.mtg.ui.decks.DecksScreen
-import com.example.mtg.ui.decks.NewDeckScreen
-import com.example.mtg.ui.decks.summarize
 import com.example.mtg.ui.home.HomeScreen
 import com.example.mtg.ui.home.homeState
 import com.example.mtg.ui.life.LifeCounterScreen
 import com.example.mtg.ui.life.LifeSetupScreen
-import com.example.mtg.ui.search.SearchScreen
-import com.example.mtg.ui.settings.AppearanceSettingsScreen
-import com.example.mtg.ui.settings.PageSettingsScreen
-import com.example.mtg.ui.settings.PriceSettingsScreen
-import com.example.mtg.ui.settings.ScanSettingsScreen
-import com.example.mtg.ui.settings.SettingsScreen
-import com.example.mtg.ui.settings.icon
+import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
+import com.example.mtg.ui.components.LocalSharedTransitionScope
+import com.example.mtg.ui.components.CARD_FLIGHT_MILLIS
+import com.example.mtg.ui.components.CardFlightEasing
+import com.example.mtg.data.decks.DeckStore
+import com.example.mtg.ui.decks.DeckScreen
+import com.example.mtg.ui.decks.NewDeckScreen
+import com.example.mtg.ui.collection.NewPlaceScreen
+import com.example.mtg.ui.decks.DecksScreen
+import com.example.mtg.ui.decks.summarize
 import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-
-/*
- * Navigation 3: the back stack is just a list of Route objects that we own.
- *   - tabs: the stack is always [Home] or [Home, tab]; switching tabs resets it, so back
- *     from any tab goes to home and back from home leaves the app
- *   - everything else is pushed on top
- * No more string routes and arguments, a route is a data class with what the page needs.
- *
- * Tabs cross fade with a small slide in the direction of the tab, the card page only fades
- * so the card can fly in (a sliding page drags the shared element along with it).
- */
+import com.example.mtg.ui.settings.AppearanceSettingsScreen
+import com.example.mtg.ui.settings.PageSettingsScreen
+import com.example.mtg.ui.settings.ScanSettingsScreen
+import com.example.mtg.ui.settings.PriceSettingsScreen
+import com.example.mtg.ui.settings.icon
+import com.example.mtg.data.settings.ScanMode
+import com.example.mtg.data.settings.ScanSettings
+import com.example.mtg.ui.settings.SettingsScreen
+import com.example.mtg.ui.search.SearchScreen
 
 sealed interface Route {
     sealed interface Tab : Route
@@ -159,7 +163,7 @@ sealed interface Route {
     data class LifeCounter(val pickFirst: Boolean = false) : Route
 }
 
-private data class TabItem(val tab: Route.Tab, val label: String, val icon: Int, val selectedIcon: Int)
+private data class TabItem(val tab: Route.Tab, val label: String, @param:DrawableRes val icon: Int, @param:DrawableRes val selectedIcon: Int)
 
 private val tabs = listOf(
     TabItem(Route.Home, "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
@@ -175,8 +179,7 @@ fun AppNavigation() {
     val backStack: SnapshotStateList<Route> = remember { mutableStateListOf(Route.Home) }
     val current = backStack.last()
     val currentTab = backStack.lastOrNull { it is Route.Tab } as? Route.Tab ?: Route.Home
-    // life counter and new place take the whole screen, no bottom bar
-    val showBar = current !is Route.LifeCounter && current !is Route.LifeSetup && current !is Route.NewPlace
+    val onTabLevel = current is Route.Tab
 
     fun selectTab(tab: Route.Tab) {
         val onTab = backStack.lastOrNull { it is Route.Tab } as? Route.Tab ?: Route.Home
@@ -186,31 +189,22 @@ fun AppNavigation() {
         if (tab != Route.Home) backStack.add(tab)
     }
 
-    fun back() {
-        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-    }
-
     fun openCard(cardId: String, sharedKey: String, finish: Finish? = null) = backStack.add(Route.CardDetail(cardId, sharedKey, finish))
 
     Scaffold(
-        // pages handle the status bar themselves (top app bars do it already)
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (showBar) ShortNavigationBar {
-                tabs.forEach { item ->
-                    val selected = currentTab == item.tab
-                    ShortNavigationBarItem(
-                        selected = selected,
-                        onClick = { selectTab(item.tab) },
-                        icon = { Icon(painterResource(if (selected) item.selectedIcon else item.icon), contentDescription = null) },
-                        label = { Text(item.label) },
-                    )
-                }
+            AnimatedVisibility(
+                visible = onTabLevel,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                AppNavBar(currentTab, onSelect = ::selectTab)
             }
         },
         floatingActionButton = {
             AnimatedVisibility(
-                visible = current is Route.Tab,
+                visible = onTabLevel,
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut(),
             ) {
@@ -253,8 +247,8 @@ fun AppNavigation() {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                 NavDisplay(
                     backStack = backStack,
-                    onBack = { back() },
-                    modifier = Modifier.padding(padding),
+                    onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                    sharedTransitionScope = this,
                     transitionSpec = { tabSwitch = false; pageForward() },
                     popTransitionSpec = { tabSwitch = false; pageBack() },
                     predictivePopTransitionSpec = { tabSwitch = false; pageBack() },
@@ -264,10 +258,11 @@ fun AppNavigation() {
                                 HomeScreen(
                                     state = homeState(),
                                     onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
+                                    onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
                                     onOpenCollection = { selectTab(Route.Collection) },
                                     onOpenDecks = { selectTab(Route.Decks) },
-                                    onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
                                     onLifeCounter = { backStack.add(Route.LifeSetup) },
+                                    contentPadding = padding,
                                 )
                             }
                         }
@@ -276,7 +271,17 @@ fun AppNavigation() {
                                 CollectionScreen(
                                     state = collectionState(),
                                     onContainerClick = { backStack.add(Route.Container(it.id)) },
+                                    contentPadding = padding,
                                     onSearch = { selectTab(Route.Search) },
+                                )
+                            }
+                        }
+                        entry<Route.Decks>(metadata = TabTransitions) {
+                            TabPage {
+                                DecksScreen(
+                                    decks = DeckStore.decks.map { summarize(it, CollectionStore::ownedQuantity) },
+                                    onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
+                                    contentPadding = padding,
                                 )
                             }
                         }
@@ -286,38 +291,35 @@ fun AppNavigation() {
                                     owned = CollectionStore.ownedPrintings.sortedWith(compareBy({ it.card.name }, { it.finish })),
                                     ownedQuantity = CollectionStore::ownedQuantity,
                                     onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
-                                )
-                            }
-                        }
-                        entry<Route.Decks>(metadata = TabTransitions) {
-                            TabPage {
-                                DecksScreen(
-                                    decks = DeckStore.decks.map { summarize(it, CollectionStore::ownedQuantity) },
-                                    onDeckClick = { backStack.add(Route.DeckDetail(it.id)) },
+                                    contentPadding = padding,
                                 )
                             }
                         }
                         entry<Route.User>(metadata = TabTransitions) {
                             TabPage {
                                 UserScreen(
-                                    onLifeClick = { backStack.add(Route.LifeSetup) },
-                                    onScanClick = { backStack.add(Route.Scanner()) },
+                                    contentPadding = padding,
                                     onSettingsClick = { backStack.add(Route.Settings) },
                                     onAboutClick = { backStack.add(Route.About) },
                                 )
                             }
                         }
-                        entry<Route.NewPlace> {
+                        entry<Route.About> { Page { AboutScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
+                        entry<Route.Settings> {
                             Page {
-                                NewPlaceScreen(
-                                    onClose = { back() },
-                                    onCreate = { name, type ->
-                                        val place = CollectionStore.createContainer(name, type)
-                                        backStack[backStack.lastIndex] = Route.Container(place.id)
-                                    },
+                                SettingsScreen(
+                                    onBack = { backStack.removeAt(backStack.lastIndex) },
+                                    onAppearanceClick = { backStack.add(Route.AppearanceSettings) },
+                                    onPagesClick = { backStack.add(Route.PagesSettings) },
+                                    onScanningClick = { backStack.add(Route.ScanningSettings) },
+                                    onPricesClick = { backStack.add(Route.PricesSettings) },
                                 )
                             }
                         }
+                        entry<Route.AppearanceSettings> { Page { AppearanceSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
+                        entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
+                        entry<Route.ScanningSettings> { Page { ScanSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
+                        entry<Route.PricesSettings> { Page { PriceSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
                         entry<Route.Container> { route ->
                             val current = CollectionStore.container(route.id)
                             var shown by remember { mutableStateOf(current) }
@@ -327,23 +329,12 @@ fun AppNavigation() {
                                 ContainerScreen(
                                     container = container,
                                     copies = CollectionStore.copiesIn(route.id),
-                                    onBack = { back() },
+                                    onBack = { backStack.removeAt(backStack.lastIndex) },
                                     onCardClick = { card, key, finish -> openCard(card.id, key, finish) },
                                     onRename = { CollectionStore.renameContainer(route.id, it) },
                                     onDelete = {
-                                        back()
+                                        backStack.removeAt(backStack.lastIndex)
                                         CollectionStore.deleteContainer(route.id)
-                                    },
-                                )
-                            }
-                        }
-                        entry<Route.NewDeck> {
-                            Page {
-                                NewDeckScreen(
-                                    onClose = { back() },
-                                    onCreate = { request ->
-                                        val deck = DeckStore.create(request.name, request.format, request.status, request.tags)
-                                        backStack[backStack.lastIndex] = Route.DeckDetail(deck.id)
                                     },
                                 )
                             }
@@ -357,10 +348,10 @@ fun AppNavigation() {
                                 DeckScreen(
                                     summary = summarize(deck, CollectionStore::ownedQuantity),
                                     ownedQuantity = CollectionStore::ownedQuantity,
-                                    onBack = { back() },
+                                    onBack = { backStack.removeAt(backStack.lastIndex) },
                                     onCardClick = { card, key -> openCard(card.id, key) },
                                     onDelete = {
-                                        back()
+                                        backStack.removeAt(backStack.lastIndex)
                                         DeckStore.delete(route.id)
                                     },
                                     onOpenDeck = { backStack.add(Route.DeckDetail(it)) },
@@ -368,45 +359,6 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.LifeSetup> {
-                            Page {
-                                LifeSetupScreen(
-                                    onBack = { back() },
-                                    onStart = { pickFirst -> backStack[backStack.lastIndex] = Route.LifeCounter(pickFirst) },
-                                )
-                            }
-                        }
-                        entry<Route.LifeCounter> { route ->
-                            Page {
-                                LifeCounterScreen(onExit = { back() }, pickFirstOnStart = route.pickFirst)
-                            }
-                        }
-                        entry<Route.Scanner> { route ->
-                            Page {
-                                ScannerScreen(
-                                    bulk = route.bulk,
-                                    deckId = route.deckId,
-                                    onCardFound = { id -> openCard(id, "scan-$id") },
-                                    onDone = { back() },
-                                )
-                            }
-                        }
-                        entry<Route.Settings> {
-                            Page {
-                                SettingsScreen(
-                                    onBack = { back() },
-                                    onAppearanceClick = { backStack.add(Route.AppearanceSettings) },
-                                    onPagesClick = { backStack.add(Route.PagesSettings) },
-                                    onScanningClick = { backStack.add(Route.ScanningSettings) },
-                                    onPricesClick = { backStack.add(Route.PricesSettings) },
-                                )
-                            }
-                        }
-                        entry<Route.AppearanceSettings> { Page { AppearanceSettingsScreen(onBack = { back() }) } }
-                        entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { back() }) } }
-                        entry<Route.ScanningSettings> { Page { ScanSettingsScreen(onBack = { back() }) } }
-                        entry<Route.PricesSettings> { Page { PriceSettingsScreen(onBack = { back() }) } }
-                        entry<Route.About> { Page { AboutScreen(onBack = { back() }) } }
                         entry<Route.CardDetail>(metadata = CardPageTransitions) { route ->
                             val card by produceState(CardCache.get(route.cardId), route.cardId) {
                                 if (value == null) value = runCatching { CardCache.fetch(route.cardId) }.getOrNull()
@@ -424,11 +376,56 @@ fun AppNavigation() {
                                     containerName = { CollectionStore.container(it)?.name ?: "Unknown place" },
                                     onRemoveCopy = { CollectionStore.changeQuantity(it, -1) },
                                     onMoveFinish = { toFoil -> CollectionStore.moveFinish(route.cardId, toFoil) },
-                                    onBack = { back() },
+                                    onBack = { backStack.removeAt(backStack.lastIndex) },
                                     decks = DeckStore.decks.mapNotNull { d ->
                                         d.cards.firstOrNull { it.card.id == route.cardId }?.let { d to it.quantity }
                                     },
                                     onOpenDeck = { backStack.add(Route.DeckDetail(it)) },
+                                )
+                            }
+                        }
+                        entry<Route.Scanner> { route ->
+                            Page {
+                                ScannerScreen(
+                                    bulk = route.bulk,
+                                    deckId = route.deckId,
+                                    onCardFound = { id -> openCard(id, "scan-$id") },
+                                    onDone = { backStack.removeAt(backStack.lastIndex) },
+                                )
+                            }
+                        }
+                        entry<Route.LifeSetup> {
+                            Page {
+                                LifeSetupScreen(
+                                    onBack = { backStack.removeAt(backStack.lastIndex) },
+                                    onStart = { pickFirst -> backStack[backStack.lastIndex] = Route.LifeCounter(pickFirst) },
+                                )
+                            }
+                        }
+                        entry<Route.LifeCounter> { route ->
+                            Page {
+                                LifeCounterScreen(onExit = { backStack.removeAt(backStack.lastIndex) }, pickFirstOnStart = route.pickFirst)
+                            }
+                        }
+                        entry<Route.NewPlace> {
+                            Page {
+                                NewPlaceScreen(
+                                    onClose = { backStack.removeAt(backStack.lastIndex) },
+                                    onCreate = { name, type ->
+                                        val place = CollectionStore.createContainer(name, type)
+                                        backStack[backStack.lastIndex] = Route.Container(place.id)
+                                    },
+                                )
+                            }
+                        }
+                        entry<Route.NewDeck> {
+                            Page {
+                                NewDeckScreen(
+                                    onClose = { backStack.removeAt(backStack.lastIndex) },
+                                    onCreate = { request ->
+                                        val deck = DeckStore.create(request.name, request.format, request.status, request.tags)
+                                        backStack[backStack.lastIndex] = Route.DeckDetail(deck.id)
+                                    },
                                 )
                             }
                         }
@@ -439,7 +436,9 @@ fun AppNavigation() {
     }
 }
 
-private fun <T> pageMotion() = tween<T>(320, easing = FastOutSlowInEasing)
+private const val PAGE_MOVE_MILLIS = 320
+
+private fun <T> pageMotion() = tween<T>(PAGE_MOVE_MILLIS, easing = FastOutSlowInEasing)
 
 private fun pageForward(): ContentTransform =
     slideInHorizontally(pageMotion()) { it } togetherWith
@@ -452,13 +451,13 @@ private fun pageBack(): ContentTransform =
 private val CardPageTransitions: Map<String, Any> =
     NavDisplay.transitionSpec {
         tabSwitch = false
-        fadeIn(tween(300)) togetherWith ExitTransition.KeepUntilTransitionsFinished
+        fadeIn(tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing)) togetherWith ExitTransition.KeepUntilTransitionsFinished
     } + NavDisplay.popTransitionSpec {
         tabSwitch = false
-        EnterTransition.None togetherWith fadeOut(tween(300))
+        EnterTransition.None togetherWith fadeOut(tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing))
     } + NavDisplay.predictivePopTransitionSpec {
         tabSwitch = false
-        EnterTransition.None togetherWith fadeOut(tween(300))
+        EnterTransition.None togetherWith fadeOut(tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing))
     }
 
 private var tabSlideFrom = 1
@@ -551,7 +550,6 @@ private fun TabPage(content: @Composable () -> Unit) {
     }
 }
 
-// pages get a background so the one sliding over doesn't show the one below through it
 @Composable
 private fun Page(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -694,6 +692,9 @@ private fun FabMenu(open: Boolean, options: List<FabAction>, onDismiss: () -> Un
     }
 }
 
+private val NavPillWidth = 56.dp
+private val NavPillHeight = 32.dp
+
 private class FrameSpring(initial: Float, private val stiffness: Float, dampingRatio: Float) {
     private val damping = 2f * dampingRatio * kotlin.math.sqrt(stiffness)
     var value by mutableFloatStateOf(initial)
@@ -723,4 +724,88 @@ private suspend fun runFrameSprings(springs: List<FrameSpring>) {
         }
     }
     springs.forEach { it.snapTo(it.target) }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppNavBar(current: Route.Tab, onSelect: (Route.Tab) -> Unit) {
+    val density = LocalDensity.current
+    val itemColors = ShortNavigationBarItemDefaults.colors()
+    val pillColor = itemColors.selectedIndicatorColor
+    val colors = itemColors.copy(selectedIndicatorColor = Color.Transparent)
+
+    var barOrigin by remember { mutableStateOf(Offset.Zero) }
+    val iconCenters = remember { mutableStateMapOf<Route.Tab, Offset>() }
+    val target = iconCenters[current]?.let { it - barOrigin }
+
+    val left = remember { FrameSpring(0f, stiffness = 900f, dampingRatio = 0.8f) }
+    val right = remember { FrameSpring(0f, stiffness = 900f, dampingRatio = 0.8f) }
+    val bounces = remember { tabs.associate { it.tab to FrameSpring(1f, stiffness = 450f, dampingRatio = 0.35f) } }
+    var centerY by remember { mutableFloatStateOf(0f) }
+    var placed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        val half = with(density) { NavPillWidth.toPx() } / 2f
+        centerY = target.y
+        if (!placed) {
+            left.snapTo(target.x - half)
+            right.snapTo(target.x + half)
+            placed = true
+            return@LaunchedEffect
+        }
+        val goingRight = target.x - half > left.target
+        left.stiffnessScale = if (goingRight) 0.29f else 1f
+        right.stiffnessScale = if (goingRight) 1f else 0.29f
+        left.target = target.x - half
+        right.target = target.x + half
+        bounces.getValue(current).apply { value = 0.78f; this.target = 1f }
+        runFrameSprings(listOf(left, right, bounces.getValue(current)))
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(ShortNavigationBarDefaults.containerColor)
+            .onGloballyPositioned { barOrigin = it.positionInWindow() }
+            .drawBehind {
+                if (!placed) return@drawBehind
+                val h = NavPillHeight.toPx()
+                drawRoundRect(
+                    pillColor,
+                    topLeft = Offset(left.value, centerY - h / 2f),
+                    size = Size(right.value - left.value, h),
+                    cornerRadius = CornerRadius(h / 2f),
+                )
+            }
+    ) {
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            ShortNavigationBar(containerColor = Color.Transparent) {
+                tabs.forEach { item ->
+                    val selected = item.tab == current
+                    val bounce = bounces.getValue(item.tab)
+                    ShortNavigationBarItem(
+                        selected = selected,
+                        onClick = { onSelect(item.tab) },
+                        colors = colors,
+                        icon = {
+                            Icon(
+                                painterResource(if (selected) item.selectedIcon else item.icon),
+                                null,
+                                Modifier
+                                    .graphicsLayer {
+                                        scaleX = bounce.value
+                                        scaleY = bounce.value
+                                    }
+                                    .onGloballyPositioned {
+                                        iconCenters[item.tab] = it.localToWindow(Offset(it.size.width / 2f, it.size.height / 2f))
+                                    },
+                            )
+                        },
+                        label = { Text(item.label) },
+                    )
+                }
+            }
+        }
+    }
 }
