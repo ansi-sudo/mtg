@@ -11,7 +11,6 @@ import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.OwnedCopy
 import com.example.mtg.data.model.Rarity
 
-// Fake cards/decks for @Preview, no network and no stores needed.
 internal object PreviewData {
     val creature = Card(
         id = "preview-creature",
@@ -44,8 +43,8 @@ internal object PreviewData {
     val container = CardContainer("preview-binder", "Main Binder", ContainerType.Binder)
 
     val copies = listOf(
-        OwnedCopy(creature, 1, Finish.Foil, containerId = container.id),
-        OwnedCopy(spell, 4, containerId = container.id),
+        OwnedCopy(creature, 1, Finish.Foil, containerId = container.id, id = 1),
+        OwnedCopy(spell, 4, containerId = container.id, id = 2),
     )
 
     val deck = Deck(

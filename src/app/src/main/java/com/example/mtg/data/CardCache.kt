@@ -9,11 +9,6 @@ import com.example.mtg.data.scryfall.ScryfallClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Every card the app has seen, by Scryfall id, so screens can navigate with just an id.
- * [remember] = only in memory (search results), [keep] = also saved, for cards you own or
- * have in a deck.
- */
 object CardCache {
     private val cards = mutableStateMapOf<String, Card>()
     private val kept = mutableSetOf<String>()
@@ -42,10 +37,6 @@ object CardCache {
         }
     }
 
-    /**
-     * Scryfall updates prices once a day, so saved cards older than ~a day get new ones.
-     * One /cards/collection request per 75 cards.
-     */
     suspend fun refreshStalePrices(maxAgeMs: Long = 20 * 60 * 60 * 1000L) {
         val cutoff = System.currentTimeMillis() - maxAgeMs
         val stale = withContext(Dispatchers.Main) {
