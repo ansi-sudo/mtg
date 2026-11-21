@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -20,15 +21,12 @@ import androidx.compose.ui.unit.dp
 data class SegmentedEntry(
     val title: String,
     val subtitle: String,
-    @DrawableRes val icon: Int,
+    @param:DrawableRes val icon: Int,
     val onClick: (() -> Unit)? = null,
-    @DrawableRes val trailingIcon: Int? = null,
+    @param:DrawableRes val trailingIcon: Int? = null,
+    val dimmed: Boolean = false,
 )
 
-/**
- * Rows stuck together into one rounded block with tiny gaps, like the expressive settings
- * screens in Android 16: big corners on the outside of the group, small ones between rows.
- */
 @Composable
 fun SegmentedGroup(entries: List<SegmentedEntry>, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -42,14 +40,16 @@ fun SegmentedGroup(entries: List<SegmentedEntry>, modifier: Modifier = Modifier)
             )
             val content = @Composable {
                 ListItem(
-                    headlineContent = { Text(entry.title) },
                     supportingContent = { Text(entry.subtitle) },
                     leadingContent = { Icon(painterResource(entry.icon), contentDescription = null) },
                     trailingContent = entry.trailingIcon?.let { icon ->
                         { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp)) }
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                )
+                    modifier = if (entry.dimmed) Modifier.alpha(0.5f) else Modifier,
+                ) {
+                    Text(entry.title)
+                }
             }
             val color = MaterialTheme.colorScheme.surfaceContainer
             val onClick = entry.onClick
