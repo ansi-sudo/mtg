@@ -4,10 +4,6 @@ import com.example.mtg.data.model.Card
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * Remembers Art Series lookups per printing for the session (also the misses, most cards
- * don't have one and it costs two requests to find out).
- */
 object ArtLookup {
     private val client = ScryfallClient()
     private val mutex = Mutex()

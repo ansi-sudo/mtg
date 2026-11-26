@@ -6,10 +6,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.core.content.edit
 import org.json.JSONArray
 
-/**
- * Free text tags per deck ("budget", "for the kids", "cube"...). Kept apart from the decks in
- * their own prefs file so the deck JSON doesn't change. Case insensitive duplicates are ignored.
- */
 object DeckTags {
 
     private var prefs: SharedPreferences? = null
