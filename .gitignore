@@ -1,5 +1,45 @@
 .agents/
 .claude/
 
+# Gradle / build output
+build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.navigation/
+
 # Zed
 .zed/
+
+# Machine-specific config & secrets
+local.properties
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Build artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Debug / profiling
+*.hprof
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code personal settings and hook state
+.claude/settings.local.json
+.claude/hooks/.last-refresh
