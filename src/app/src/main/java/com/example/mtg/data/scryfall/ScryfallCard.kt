@@ -16,6 +16,9 @@ data class ScryfallCard(
     val priceEur: Double?,
     val priceEurFoil: Double?,
     val card: Card,
+    val releasedYear: Int? = null,
+    val illustrationId: String? = null,
+    val goldBorder: Boolean = false,
 ) {
     val frontName: String get() = name.substringBefore(" // ")
 }

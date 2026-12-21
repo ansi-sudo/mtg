@@ -48,6 +48,7 @@ internal fun rememberScanFeedback(events: Flow<ScanEvent>): ScanFlash {
                         flash.pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
                     }
                 }
+                ScanEvent.Captured -> if (ScanSettings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 ScanEvent.Failed -> if (ScanSettings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.REJECT)
             }
         }

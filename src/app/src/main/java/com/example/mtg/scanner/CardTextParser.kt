@@ -1,12 +1,19 @@
 package com.example.mtg.scanner
 
-data class OcrLine(val text: String, val x: Float, val y: Float)
+import java.text.Normalizer
+
+data class OcrLine(val text: String, val x: Float, val y: Float, val left: Float = x, val right: Float = x)
 
 data class CardText(
     val name: String? = null,
     val setCode: String? = null,
     val collectorNumber: String? = null,
     val language: String? = null,
+    val rarity: Char? = null,
+    val year: Int? = null,
+    val artist: String? = null,
+    val typeLine: String? = null,
+    val footer: String = "",
 ) {
     val hasCollectorInfo: Boolean get() = setCode != null && collectorNumber != null
 
@@ -19,6 +26,8 @@ data class CardText(
 }
 
 object CardTextParser {
+
+    const val SAME_NAME = 0.75
 
     private const val NAME_MAX_Y = 0.2f
     private const val NAME_MAX_X = 0.75f
@@ -48,24 +57,112 @@ object CardTextParser {
 
         val collectorLines = sorted.filter { it.y >= COLLECTOR_MIN_Y && it.x <= COLLECTOR_MAX_X }
         val setMatch = collectorLines.asReversed().firstNotNullOfOrNull { line ->
-            SET_AND_LANG.findAll(line.text).lastOrNull { m -> m.groupValues[1].any { it.isLetter() } }
+            findSet(line.text)
         }
-        val number = if (setMatch != null) findCollectorNumber(collectorLines) else null
+        val number = findCollectorNumber(collectorLines, allowBare = setMatch != null)
+        val typeLine = findTypeLine(sorted)?.text
+        val footer = sorted.filter { it.y >= FOOTER_MIN_Y }.joinToString(" ") { it.text }
 
         return CardText(
-            name = findName(sorted),
-            setCode = setMatch?.takeIf { number != null }?.groupValues?.get(1)?.lowercase(),
+            name = typeLine?.let(::basicLandName) ?: findName(sorted)?.let { translateBasic(it, typeLine) },
+            setCode = setMatch?.groupValues?.get(1)?.lowercase(),
             collectorNumber = number,
-            language = setMatch?.takeIf { number != null }?.groupValues?.get(2)?.let { LANGUAGES[it] },
+            language = setMatch?.groupValues?.get(2)?.let { LANGUAGES[it] } ?: typeLine?.let(::basicLandLanguage),
+            rarity = if (setMatch != null) findRarity(collectorLines) else null,
+            year = YEAR.findAll(footer).mapNotNull { it.value.toIntOrNull() }.filter { it in 1994..2099 }.maxOrNull(),
+            artist = findArtist(sorted.filter { it.y >= FOOTER_MIN_Y }),
+            typeLine = typeLine,
+            footer = footer,
         )
+    }
+
+    fun findTypeLine(lines: List<OcrLine>): OcrLine? = lines.filter { line ->
+        line.y in TYPE_LINE_Y && line.x <= 0.8f && line.text.length <= 60 && TYPE_WORD_START.containsMatchIn(line.text)
+    }.minByOrNull { line ->
+        val first = TYPE_WORD.find(line.text)?.range?.first ?: 99
+        (if (line.text.take(first).none { it.isLetter() }) 0 else 2) + (if (line.text.any { it in "—–-:" }) 0 else 1)
+    }
+
+    private fun findSet(text: String): MatchResult? =
+        SET_AND_LANG.findAll(text).firstOrNull { m -> m.groupValues[1].any { it.isLetter() } }
+
+    private const val FOOTER_MIN_Y = 0.88f
+    private val YEAR = Regex("""(?<!\d)(?:19|20)\d\d(?!\d)""")
+    private val RARITY = Regex("""(?:^|\s)([CURML])(?:\s|$)""")
+
+    private fun findRarity(lines: List<OcrLine>): Char? =
+        lines.filter { line -> line.text.any { it.isDigit() } }
+            .firstNotNullOfOrNull { RARITY.find(it.text)?.groupValues?.get(1)?.first() }
+
+    private val ILLUSTRATED = Regex("""(?i)^\W*ill?us\.?\s*(?:©?\s*\d{4})?\s*""")
+    private val NOT_ARTIST = Regex("""(?i)wizards|coast|tm\b|™|©|\d""")
+
+    private fun findArtist(footer: List<OcrLine>): String? {
+        val afterSet = footer.firstNotNullOfOrNull { line ->
+            findSet(line.text)?.let { line.text.substring(it.range.last + 1) }
+        }
+        val credited = footer.firstOrNull { ILLUSTRATED.containsMatchIn(it.text) }?.text?.replace(ILLUSTRATED, "")
+        val plain = footer.filter { it.x <= 0.7f && !NOT_ARTIST.containsMatchIn(it.text) }.map { it.text }
+        return (listOf(afterSet, credited) + plain).firstNotNullOfOrNull { raw ->
+            raw?.replace(Regex("""[^\p{L} .'\-]"""), " ")?.replace(Regex("""\s+"""), " ")?.trim(' ', '.', '-', '\'')
+                ?.takeIf { name -> ' ' in name && name.length in 6..40 && !NOT_ARTIST.containsMatchIn(name) }
+        }
+    }
+
+    private val BASIC_LANGUAGES = listOf("en", "de", "fr", "it", "es", "pt")
+
+    private val BASIC_LANDS = listOf(
+        "Plains" to listOf("plains", "ebene", "plaine", "pianura", "llanura", "planicie"),
+        "Island" to listOf("island", "insel", "ile", "isola", "isla", "ilha"),
+        "Swamp" to listOf("swamp", "sumpf", "marais", "palude", "pantano"),
+        "Mountain" to listOf("mountain", "gebirge", "montagne", "montagna", "montana", "montanha"),
+        "Forest" to listOf("forest", "wald", "foret", "foresta", "bosque", "floresta"),
+    )
+
+    private val BASIC_WORD = Regex("""(?<![a-z])(basic|standardland|base|basica|basico)(?![a-z])""")
+    private val LAND_WORD = Regex("""(?<![a-z])(land|standardland|terrain|terra|tierra|terreno)(?![a-z])""")
+    private val SNOW_WORD = Regex("""(?<![a-z])(snow|verschneites?|verschneit|neigeux?|enneigee?|neve|nevada|nevado)(?![a-z])""")
+
+    fun isBasicLand(name: String): Boolean = BASIC_LANDS.any { name.removePrefix("Snow-Covered ") == it.first }
+
+    private fun basicNamed(word: String): String? = BASIC_LANDS.firstOrNull { word in it.second }?.first
+
+    private fun basicLandName(typeLine: String): String? {
+        val plain = plainText(typeLine)
+        if (!BASIC_WORD.containsMatchIn(plain) || !LAND_WORD.containsMatchIn(plain)) return null
+        val name = plain.split(Regex("[^a-z]+")).firstNotNullOfOrNull(::basicNamed) ?: return null
+        return if (SNOW_WORD.containsMatchIn(plain)) "Snow-Covered $name" else name
+    }
+
+    private fun basicLandLanguage(typeLine: String): String? {
+        if (basicLandName(typeLine) == null) return null
+        val words = plainText(typeLine).split(Regex("[^a-z]+"))
+        return BASIC_LANDS.firstNotNullOfOrNull { (_, names) -> names.indexOfFirst { it in words }.takeIf { it >= 0 } }?.let { BASIC_LANGUAGES[it] }
+    }
+
+    private fun translateBasic(name: String, typeLine: String?): String {
+        if (typeLine == null || !LAND_WORD.containsMatchIn(plainText(typeLine))) return name
+        val plain = plainText(name).trim()
+        return basicNamed(plain)
+            ?: BASIC_LANDS.firstOrNull { (_, words) -> words.any { nameSimilarity(it, plain) >= 0.8 } }?.first
+            ?: name
+    }
+
+    private val ENGLISH_TYPES = listOf(
+        "creature", "instant", "sorcery", "land", "artifact", "enchantment", "planeswalker", "battle",
+    )
+
+    fun typesAgree(seen: String?, actual: String): Boolean {
+        val words = plainText(seen ?: return true).split(Regex("[^a-z]+"))
+        val read = ENGLISH_TYPES.filter { it in words }
+        val real = ENGLISH_TYPES.filter { it in actual.lowercase() }
+        return read.isEmpty() || real.isEmpty() || read.any { it in real }
     }
 
     fun looksLikeCard(lines: List<OcrLine>, text: CardText = parse(lines)): Boolean {
         if (text.hasCollectorInfo) return true
         if (text.name == null) return false
-        return lines.any { line ->
-            line.y in TYPE_LINE_Y && line.x <= 0.8f && TYPE_WORD.containsMatchIn(line.text)
-        }
+        return text.typeLine != null
     }
 
     private val TYPE_LINE_Y = 0.40f..0.90f
@@ -82,12 +179,15 @@ object CardTextParser {
         ).joinToString("|", prefix = "(?i)(?<![\\p{L}])(", postfix = ")"),
     )
 
-    private fun findCollectorNumber(lines: List<OcrLine>): String? {
-        val patterns = listOf(NUMBER_WITH_TOTAL, RARITY_THEN_NUMBER, NUMBER_THEN_RARITY, BARE_NUMBER)
+    private val TYPE_WORD_START = Regex("^[^\\p{L}]*(?:[\\p{L}]+ ){0,2}?" + TYPE_WORD.pattern, RegexOption.IGNORE_CASE)
+
+    private fun findCollectorNumber(lines: List<OcrLine>, allowBare: Boolean): String? {
+        val patterns = if (allowBare) listOf(NUMBER_WITH_TOTAL, RARITY_THEN_NUMBER, NUMBER_THEN_RARITY, BARE_NUMBER)
+        else listOf(NUMBER_WITH_TOTAL)
         for (pattern in patterns) {
             for (line in lines) {
                 val raw = pattern.find(line.text)?.groupValues?.get(1) ?: continue
-                return raw.trimStart('0').ifEmpty { "0" }
+                return raw.replace('o', '0').trimStart('0').ifEmpty { "0" }
             }
         }
         return null
@@ -111,6 +211,26 @@ object CardTextParser {
         val y = normalizeName(b)
         if (x.isEmpty() || y.isEmpty()) return 0.0
         return 1.0 - levenshtein(x, y).toDouble() / maxOf(x.length, y.length)
+    }
+
+    fun plainText(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "").lowercase()
+
+    fun contains(text: String, needle: String): Boolean {
+        val hay = plainText(text).filter { it.isLetter() }
+        val word = plainText(needle).filter { it.isLetter() }
+        if (word.length < 4 || hay.isEmpty()) return false
+        var column = IntArray(word.length + 1) { it }
+        var best = column[word.length]
+        for (letter in hay) {
+            val next = IntArray(word.length + 1)
+            for (i in 1..word.length) {
+                next[i] = minOf(next[i - 1] + 1, column[i] + 1, column[i - 1] + if (word[i - 1] == letter) 0 else 1)
+            }
+            column = next
+            best = minOf(best, column[word.length])
+        }
+        return best <= word.length / 5
     }
 
     private fun levenshtein(a: String, b: String): Int {

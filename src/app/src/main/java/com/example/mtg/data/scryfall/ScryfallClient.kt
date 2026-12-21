@@ -6,17 +6,23 @@ import com.example.mtg.data.model.DeckFormat
 import com.example.mtg.data.model.Legality
 import com.example.mtg.data.model.MtgColor
 import com.example.mtg.data.model.Rarity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
+private val requests = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+suspend fun <T> cancellableIO(work: suspend () -> T): T = requests.async { work() }.await()
 
 data class SearchPage(val cards: List<Card>, val total: Int, val hasMore: Boolean)
 
@@ -35,8 +41,8 @@ class ScryfallClient {
         return get("$API/cards/named?fuzzy=${enc(name)}$setParam")
     }
 
-    suspend fun printingsOf(name: String, max: Int = 175): List<ScryfallCard> {
-        val query = enc("!\"$name\" game:paper")
+    suspend fun printingsOf(name: String, max: Int = 175, filter: String = ""): List<ScryfallCard> {
+        val query = enc("!\"$name\" game:paper $filter".trim())
         var url: String? = "$API/cards/search?q=$query&unique=prints&order=released&dir=desc&include_variations=true"
         val out = mutableListOf<ScryfallCard>()
         while (url != null && out.size < max) {
@@ -56,6 +62,12 @@ class ScryfallClient {
         val data = json.optJSONArray("data") ?: JSONArray()
         val cards = (0 until data.length()).mapNotNull { runCatching { parseCard(data.getJSONObject(it)) }.getOrNull() }
         return SearchPage(cards, json.optInt("total_cards", cards.size), json.optBoolean("has_more"))
+    }
+
+    suspend fun scannedByIds(ids: List<String>): List<ScryfallCard> {
+        val body = JSONObject().put("identifiers", JSONArray(ids.take(75).map { JSONObject().put("id", it) }))
+        val data = postJson("$API/cards/collection", body)?.optJSONArray("data") ?: return emptyList()
+        return (0 until data.length()).mapNotNull { runCatching { parseScanned(data.getJSONObject(it)) }.getOrNull() }.sortedBy { ids.indexOf(it.id) }
     }
 
     suspend fun cardsByIds(ids: List<String>): List<Card> = collection("id", ids)
@@ -109,8 +121,8 @@ class ScryfallClient {
 
     private suspend fun postJson(url: String, body: JSONObject): JSONObject? = request(url, body)
 
-    private suspend fun request(url: String, body: JSONObject?): JSONObject? = withContext(Dispatchers.IO) {
-        respectRateLimit()
+    private suspend fun request(url: String, body: JSONObject?): JSONObject? = cancellableIO {
+        respectRateLimit(slow = SLOW_ENDPOINTS.any { url.startsWith(API + it) })
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -134,10 +146,17 @@ class ScryfallClient {
         }
     }
 
-    private suspend fun respectRateLimit() = rateLimitMutex.withLock {
-        val wait = lastRequestAt + MIN_REQUEST_INTERVAL_MS - SystemClock.elapsedRealtime()
-        if (wait > 0) delay(wait)
-        lastRequestAt = SystemClock.elapsedRealtime()
+    private suspend fun respectRateLimit(slow: Boolean) = (if (slow) searchPace else lookupPace).waitTurn()
+
+    private class Pace(private val interval: Long) {
+        private val mutex = Mutex()
+        private var last = 0L
+
+        suspend fun waitTurn() = mutex.withLock {
+            val wait = last + interval - SystemClock.elapsedRealtime()
+            if (wait > 0) delay(wait)
+            last = SystemClock.elapsedRealtime()
+        }
     }
 
     private fun parseScanned(json: JSONObject): ScryfallCard {
@@ -158,16 +177,19 @@ class ScryfallClient {
             priceEur = card.priceEur,
             priceEurFoil = card.priceEurFoil,
             card = card,
+            releasedYear = json.optString("released_at").take(4).toIntOrNull(),
+            illustrationId = json.stringOrNull("illustration_id") ?: faces?.optJSONObject(0)?.stringOrNull("illustration_id"),
+            goldBorder = json.optString("border_color") == "gold",
         )
     }
 
     companion object {
         const val USER_AGENT = "MTGInventoryApp/0.1 (Android)"
         private const val API = "https://api.scryfall.com"
-        private const val MIN_REQUEST_INTERVAL_MS = 100L
 
-        private val rateLimitMutex = Mutex()
-        private var lastRequestAt = 0L
+        private val SLOW_ENDPOINTS = listOf("/cards/search", "/cards/named", "/cards/collection")
+        private val searchPace = Pace(500)
+        private val lookupPace = Pace(100)
 
         private val FORMATS = mapOf(
             DeckFormat.Commander to "commander",

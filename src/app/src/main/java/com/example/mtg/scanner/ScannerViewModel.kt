@@ -1,14 +1,18 @@
 package com.example.mtg.scanner
 
 import com.example.mtg.data.model.Finish
+import android.app.Application
 import android.os.SystemClock
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.scryfall.ScryfallClient
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,15 +20,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 sealed interface ScanStatus {
     data object Searching : ScanStatus
-    data object LookingUp : ScanStatus
-    data object MatchingArt : ScanStatus
+    data object Captured : ScanStatus
+    data object CutOff : ScanStatus
+    data object Waiting : ScanStatus
     data class Added(val card: ScryfallCard, val exactPrinting: Boolean) : ScanStatus
     data class Found(val card: ScryfallCard) : ScanStatus
-    data object NotFound : ScanStatus
+    data class Missed(val name: String?) : ScanStatus
     data class Error(val message: String) : ScanStatus
 }
 
@@ -42,6 +49,7 @@ data class SessionEntry(
 data class ScannerUiState(
     val status: ScanStatus = ScanStatus.Searching,
     val session: List<SessionEntry> = emptyList(),
+    val choices: List<Choice> = emptyList(),
     val torchOn: Boolean = false,
     val foilMode: Boolean = false,
 ) {
@@ -49,11 +57,13 @@ data class ScannerUiState(
     val totalValue: Double get() = session.sumOf { (it.unitPrice ?: 0.0) * it.quantity }
 }
 
-enum class ScanEvent { Added, Failed }
+data class Choice(val id: Int, val cards: List<ScryfallCard>, val foil: Boolean)
 
-class ScannerViewModel(
-    private val scryfall: ScryfallClient = ScryfallClient(),
-) : ViewModel() {
+enum class ScanEvent { Captured, Added, Failed }
+
+class ScannerViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val scryfall = ScryfallClient()
 
     private val _state = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = _state.asStateFlow()
@@ -66,119 +76,331 @@ class ScannerViewModel(
     private val _found = Channel<ScryfallCard>(Channel.BUFFERED)
     val found = _found.receiveAsFlow()
 
-    fun resetStatus() = _state.update { if (lookupJob?.isActive == true) it else it.copy(status = ScanStatus.Searching) }
+    private val reader = CardReader()
+    private val identifier = CardIdentifier(scryfall)
 
-    private var candidateKey: String? = null
-    private var candidateHits = 0
-    private var lastReadableFrameAt = 0L
-    private var lookupJob: Job? = null
-    private val recentFailures = mutableMapOf<String, Long>()
+    private val darkroom = Dispatchers.Default.limitedParallelism(1)
 
-    private var locked: ScryfallCard? = null
-    private var lockedKeys = mutableSetOf<String>()
+    private val watch = CardWatch()
+    private val shots = mutableMapOf<Shot, Job>()
 
-    private val artMatcher = ArtMatcher(scryfall)
+    private var current: Shot? = null
+    private var checking: Job? = null
 
-    @Volatile private var artRequest: CompletableDeferred<CardFingerprint>? = null
+    private var previous: Shot? = null
 
-    fun wantsArt(): Boolean = artRequest?.isActive == true
+    private var lastLines: List<OcrLine> = emptyList()
+    private var stillSince = 0L
+    private var cutOffFrames = 0
+    private var otherFrames = 0
+    private var otherKey: String? = null
 
-    fun onFrame(lines: List<OcrLine>, art: CardFingerprint? = null) {
-        if (art != null) artRequest?.complete(art)
-        val now = SystemClock.elapsedRealtime()
-        val text = CardTextParser.parse(lines)
-        val key = text.lookupKey?.takeIf { CardTextParser.looksLikeCard(lines, text) }
+    private var foundOne = false
+    private var choiceIds = 0
 
-        if (key == null) {
-            if (now - lastReadableFrameAt > UNLOCK_AFTER_MS) unlock()
-            candidateKey = null
-            candidateHits = 0
+    fun resetStatus() {
+        foundOne = false
+        _state.update { it.copy(status = ScanStatus.Searching) }
+    }
+
+    fun cancelShots() {
+        shots.values.toList().forEach { it.cancel() }
+        _state.update { it.copy(choices = emptyList()) }
+    }
+
+    fun onFrame(snapshot: Snapshot?) {
+        if (foundOne) {
+            snapshot?.recycle()
             return
         }
-        lastReadableFrameAt = now
-
-        if (isLockedCard(text, key)) return
-        if (lookupJob?.isActive == true) return
-        recentFailures[key]?.let { failedAt -> if (now - failedAt < RETRY_FAILED_AFTER_MS) return }
-
-        if (key == candidateKey) candidateHits++ else {
-            candidateKey = key
-            candidateHits = 1
+        when (watch.see(snapshot?.text, SystemClock.elapsedRealtime())) {
+            CardWatch.Seen.Gone -> {
+                leave()
+                previous = null
+                settleIn()
+                if (_state.value.status == ScanStatus.CutOff) _state.update { it.copy(status = ScanStatus.Searching) }
+            }
+            CardWatch.Seen.Unclear -> snapshot?.recycle()
+            CardWatch.Seen.NewCard -> if (snapshot != null) {
+                previous = current ?: previous
+                leave()
+                settleIn()
+                takeWhenReady(snapshot)
+            }
+            CardWatch.Seen.SameCard -> if (snapshot != null) {
+                val shot = current
+                when {
+                    shot == null -> takeWhenReady(snapshot)
+                    snapshot.framing == Framing.CutOff -> snapshot.recycle()
+                    shot.done || shot.landLook != null -> checkForNext(shot, snapshot)
+                    else -> shot.offer(snapshot)
+                }
+                if (shot != null) announce(shot)
+            }
         }
-        if (candidateHits < REQUIRED_STABLE_FRAMES) return
-
-        candidateKey = null
-        candidateHits = 0
-        artRequest = CompletableDeferred()
-        lookupJob = viewModelScope.launch { lookup(text, key) }
     }
 
-    private fun isLockedCard(text: CardText, key: String): Boolean {
-        val card = locked ?: return false
-        if (key in lockedKeys) return true
-        val name = text.name ?: return false
-        return CardTextParser.nameSimilarity(name, card.frontName) >= NAME_MATCH_THRESHOLD
+    private fun leave() {
+        current?.close()
+        current = null
+        otherFrames = 0
+        otherKey = null
     }
 
-    private fun unlock() {
-        locked = null
-        lockedKeys.clear()
+    private fun settleIn() {
+        lastLines = emptyList()
+        cutOffFrames = 0
     }
 
-    private suspend fun lookup(text: CardText, key: String) {
-        _state.update { it.copy(status = ScanStatus.LookingUp) }
+    private fun takeWhenReady(snapshot: Snapshot) {
+        val now = SystemClock.elapsedRealtime()
+        val still = CardFraming.isStill(lastLines, snapshot.lines)
+        if (!still) stillSince = now
+        lastLines = snapshot.lines
+        cutOffFrames = if (snapshot.framing == Framing.CutOff) cutOffFrames + 1 else 0
+        val ready = when (snapshot.framing) {
+            Framing.Whole -> still
+            Framing.Unclear -> still && now - stillSince >= UNCLEAR_STILL_MS
+            Framing.CutOff -> false
+        }
+        if (ready) return take(snapshot)
+        snapshot.recycle()
+        if (cutOffFrames == CUT_OFF_FRAMES) _state.update { it.copy(status = ScanStatus.CutOff) }
+    }
+
+    private fun take(snapshot: Snapshot) {
+        val before = previous
+        previous = null
+        settleIn()
+        if (_state.value.status == ScanStatus.CutOff) _state.update { it.copy(status = ScanStatus.Searching) }
+        val shot = Shot(foil = _state.value.foilMode, before = before)
+        before?.after = shot
+        current = shot
+        shot.offer(snapshot)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) { workOut(shot) }
+        shots[shot] = job
+        job.invokeOnCompletion {
+            shot.discard()
+            shots.remove(shot)
+        }
+        job.start()
+    }
+
+    private fun announce(shot: Shot) {
+        if (!shot.done && !shot.announced && (shot.frames >= ANNOUNCE_FRAMES || shot.landLook != null) && SystemClock.elapsedRealtime() - shot.since >= ANNOUNCE_AFTER_MS) {
+            shot.announced = true
+            _state.update { it.copy(status = ScanStatus.Captured) }
+            _events.trySend(ScanEvent.Captured)
+        }
+    }
+
+    private suspend fun workOut(shot: Shot) {
         try {
-            val result = identify(text)
-            if (result == null) {
-                recentFailures[key] = SystemClock.elapsedRealtime()
-                _state.update { it.copy(status = ScanStatus.NotFound) }
-                _events.send(ScanEvent.Failed)
-                return
+            var found: Identified.One? = null
+            while (found == null) {
+                val snapshot = shot.next() ?: break
+                found = try { develop(shot, snapshot) } finally { snapshot.recycle() }
             }
-            val (card, exact) = result
-            locked = card
-            lockedKeys.add(key)
-            if (lookUpOnly) {
-                _state.update { it.copy(status = ScanStatus.Found(card)) }
-                _events.send(ScanEvent.Added)
-                _found.send(card)
-                return
-            }
-            addToSession(card, exact)
-            _state.update { it.copy(status = ScanStatus.Added(card, exact)) }
-            _events.send(ScanEvent.Added)
+            found = found ?: lastLook(shot)
+            shot.done = true
+            if (found != null) finish(shot, found) else giveUp(shot)
         } catch (e: IOException) {
-            recentFailures[key] = SystemClock.elapsedRealtime()
+            shot.done = true
+            retryLater(shot)
             _state.update { it.copy(status = ScanStatus.Error("Network error. Are you online?")) }
             _events.send(ScanEvent.Failed)
         } finally {
-            artRequest?.cancel()
-            artRequest = null
+            settle(shot)
         }
     }
 
-    private suspend fun identify(text: CardText): Pair<ScryfallCard, Boolean>? {
-        if (text.hasCollectorInfo) {
-            val byNumber = scryfall.cardBySetAndNumber(text.setCode!!, text.collectorNumber!!, text.language)
-            val nameAgrees = text.name == null || byNumber == null ||
-                CardTextParser.nameSimilarity(text.name, byNumber.frontName) >= NAME_MATCH_THRESHOLD
-            if (byNumber != null && nameAgrees) return byNumber to true
-        }
-        val name = text.name ?: return null
-        val named = scryfall.cardByFuzzyName(name) ?: return null
-
-        val seen = withTimeoutOrNull(ART_WAIT_MS) { artRequest?.await() } ?: return named to false
-        _state.update { it.copy(status = ScanStatus.MatchingArt) }
-        val match = artMatcher.bestPrinting(named.name, seen, preferSet = text.setCode) ?: return named to false
-        val printing = text.language?.takeIf { it != "en" }
-            ?.let { scryfall.cardBySetAndNumber(match.card.setCode, match.card.collectorNumber, it) }
-            ?.takeIf { it.lang == text.language }
-            ?: match.card
-        return printing to match.confident
+    private fun settle(shot: Shot) = _state.update { state ->
+        val pending = state.status == ScanStatus.Captured || state.status == ScanStatus.Waiting
+        if (pending && shots.keys.none { it !== shot && !it.done && it.announced }) state.copy(status = ScanStatus.Searching) else state
     }
 
-    private fun addToSession(card: ScryfallCard, exact: Boolean, foilOverride: Boolean? = null) = _state.update { state ->
-        val foil = foilOverride ?: state.foilMode
+    private suspend fun develop(shot: Shot, snapshot: Snapshot): Identified.One? {
+        val evidence = shot.evidence
+        val pack = landPack()
+        val name = snapshot.text.name?.takeIf { pack != null && pack.printings(it).isNotEmpty() }
+        val scores = if (name == null) null else withContext(darkroom) {
+            pack!!.match(name, snapshot.picture, snapshot.guide, CardTextParser.findTypeLine(snapshot.lines)?.y)
+        }
+        if (scores != null) {
+            evidence.add(scores)
+            shot.deadline = shot.since + LAND_LOOKING_MS
+            evidence.add(snapshot.text)
+            landFound(pack!!, shot, moreToCome = true)?.let { return it }
+        }
+        val lines = withContext(darkroom) { reader.withFooter(snapshot.lines, snapshot.picture, snapshot.guide) }
+        evidence.add(CardTextParser.parse(lines))
+        if (scores != null) {
+            landFound(pack!!, shot, moreToCome = true)?.let { return it }
+            val unknown = LandChooser.decide(pack.printings(scores.name), evidence.landScores, evidence.reads) == LandVerdict.Unknown
+            if (!unknown || (shot.open && evidence.landScores.size < LAND_FRAMES_UNKNOWN)) return null
+        }
+        withContext(darkroom) {
+            evidence.add(reader.picture(snapshot.picture, snapshot.guide))
+            val typeLine = CardTextParser.findTypeLine(lines)?.y
+            if (typeLine != null) Badges.get(getApplication())?.let { evidence.add(it.match(snapshot.picture, snapshot.guide, typeLine)) }
+        }
+        val keepReading = shot.askedAt == null && shot.open && SystemClock.elapsedRealtime() < shot.deadline
+        return if (keepReading && !evidence.sighting().isCertain) null else ask(shot)
+    }
+
+    private suspend fun ask(shot: Shot): Identified.One? {
+        val now = SystemClock.elapsedRealtime()
+        val until = (shot.askedAt ?: now.also { shot.askedAt = it }) + ASKING_MS
+        shot.deadline = until
+        var likely = shot.leftover
+        val asking = viewModelScope.async(SupervisorJob()) {
+            persistently { identifier.identify(shot.evidence.sighting()) { likely = it } }
+        }
+        try {
+            val result = withTimeoutOrNull((until - now).coerceAtLeast(1)) { asking.await() } ?: if (likely.isEmpty()) {
+                if (shot.announced) _state.update { it.copy(status = ScanStatus.Waiting) }
+                asking.await()
+            } else {
+                shot.deadline = 0
+                likely.singleOrNull()?.let { Identified.One(it, exact = false) } ?: Identified.Several(likely.take(MAX_CHOICES))
+            }
+            shot.leftover = (result as? Identified.Several)?.cards?.take(MAX_CHOICES) ?: shot.leftover
+            return result as? Identified.One
+        } finally {
+            asking.cancel()
+        }
+    }
+
+    private suspend fun lastLook(shot: Shot): Identified.One? {
+        if (shot.leftover.isNotEmpty()) return null
+        val pack = landPack()
+        val scores = shot.evidence.landScores.lastOrNull()
+        if (pack == null || scores == null) {
+            return if (shot.askedAt == null && shot.evidence.reads.isNotEmpty()) ask(shot) else null
+        }
+        landFound(pack, shot, moreToCome = false)?.let { return it }
+        val verdict = LandChooser.decide(pack.printings(scores.name), shot.evidence.landScores, shot.evidence.reads, moreToCome = false)
+        if (verdict is LandVerdict.Unsure) shot.leftover = persistently { scryfall.scannedByIds(verdict.printings.map { it.id }) }
+        return null
+    }
+
+    private suspend fun landFound(pack: LandPack, shot: Shot, moreToCome: Boolean): Identified.One? {
+        val scores = shot.evidence.landScores
+        val verdict = LandChooser.decide(pack.printings(scores.last().name), scores, shot.evidence.reads, moreToCome = moreToCome)
+        if (verdict !is LandVerdict.Sure) return null
+        shot.landLook = LandChooser.lookOf(verdict.printing)
+        val lang = shot.evidence.best().language ?: "en"
+        val key = "${verdict.printing.id}/$lang"
+        val card = landCards[key]
+            ?: persistently { scryfall.cardBySetAndNumber(verdict.printing.setCode, verdict.printing.collectorNumber, lang) }?.also { landCards[key] = it }
+        if (card == null) {
+            shot.landLook = null
+            return null
+        }
+        return Identified.One(card, verdict.exact)
+    }
+
+    private suspend fun landPack(): LandPack? = LandPack.current ?: withContext(Dispatchers.IO) { LandPack.get(getApplication()) }
+
+    private suspend fun <T> persistently(work: suspend () -> T): T {
+        for (wait in RETRY_WAITS_MS) {
+            try {
+                return work()
+            } catch (_: IOException) {
+                if (_state.value.status == ScanStatus.Captured) _state.update { it.copy(status = ScanStatus.Waiting) }
+                delay(wait)
+            }
+        }
+        return work()
+    }
+
+    private suspend fun finish(shot: Shot, found: Identified.One) {
+        shot.result = found.card
+        if (shot.before?.result?.id == found.card.id || shot.after?.result?.id == found.card.id) return
+        accept(found.card, found.exact, shot.foil)
+    }
+
+    private suspend fun giveUp(shot: Shot) {
+        val cards = shot.leftover
+        when {
+            cards.size in 2..MAX_CHOICES -> _state.update {
+                it.copy(status = ScanStatus.Searching, choices = it.choices + Choice(choiceIds++, cards, shot.foil))
+            }
+            !shot.announced && shot !== current -> return
+            else -> {
+                retryLater(shot)
+                _state.update { it.copy(status = ScanStatus.Missed(shot.evidence.best().name)) }
+            }
+        }
+        _events.send(ScanEvent.Failed)
+    }
+
+    private fun retryLater(shot: Shot) {
+        viewModelScope.launch {
+            delay(RETRY_FAILED_AFTER_MS)
+            if (current === shot) {
+                leave()
+                watch.forget()
+            }
+        }
+    }
+
+    private suspend fun accept(card: ScryfallCard, exact: Boolean, foil: Boolean) {
+        if (lookUpOnly) {
+            if (foundOne) return
+            foundOne = true
+            _state.update { it.copy(status = ScanStatus.Found(card)) }
+            _events.send(ScanEvent.Added)
+            _found.send(card)
+        } else {
+            addToSession(card, exact, foil)
+            _state.update { it.copy(status = ScanStatus.Added(card, exact)) }
+            _events.send(ScanEvent.Added)
+        }
+    }
+
+    fun choose(choice: Choice, card: ScryfallCard?) {
+        if (_state.value.choices.none { it.id == choice.id }) return
+        _state.update { state -> state.copy(choices = state.choices.filterNot { it.id == choice.id }) }
+        if (card != null) viewModelScope.launch { accept(card, exact = true, choice.foil) }
+    }
+
+    private fun checkForNext(shot: Shot, snapshot: Snapshot) {
+        val card = shot.result
+        if ((card == null && shot.landLook == null) || checking?.isActive == true) return snapshot.recycle()
+        checking = viewModelScope.launch {
+            val other = try { isOther(shot, card, snapshot) } finally { snapshot.recycle() }
+            if (current !== shot) return@launch
+            otherFrames = if (other) otherFrames + 1 else 0
+            if (otherFrames >= OTHER_FRAMES) {
+                leave()
+                watch.forget()
+            }
+        }
+    }
+
+    private suspend fun isOther(shot: Shot, card: ScryfallCard?, snapshot: Snapshot): Boolean {
+        val pack = landPack()
+        val look = shot.landLook
+        val name = snapshot.text.name
+        if (look != null) {
+            if (pack == null || name == null) return false
+            val typeLine = CardTextParser.findTypeLine(snapshot.lines)?.y
+            val scores = withContext(darkroom) { pack.match(name, snapshot.picture, snapshot.guide, typeLine) } ?: return false
+            return LandChooser.isOther(pack.printings(name), scores, look)
+        }
+        if (card == null) return false
+        val text = CardTextParser.parse(withContext(darkroom) { reader.withFooter(snapshot.lines, snapshot.picture, snapshot.guide) })
+        val key = text.lookupKey
+        val sameAsBefore = key == otherKey
+        otherKey = key
+        return sameAsBefore && text.hasCollectorInfo && text.collectorNumber != card.collectorNumber &&
+            shot.evidence.reads.none { it.lookupKey == key }
+    }
+
+    override fun onCleared() = reader.close()
+
+    private fun addToSession(card: ScryfallCard, exact: Boolean, foil: Boolean) = _state.update { state ->
         val existing = state.session.indexOfFirst { it.card.id == card.id && it.foil == foil }
         val session = if (existing >= 0) {
             state.session.toMutableList().apply {
@@ -202,9 +424,7 @@ class ScannerViewModel(
     }
 
     fun addTestCards() {
-        if (lookupJob?.isActive == true) return
-        lookupJob = viewModelScope.launch {
-            _state.update { it.copy(status = ScanStatus.LookingUp) }
+        viewModelScope.launch {
             try {
                 for (test in TEST_CARDS) {
                     val card = scryfall.cardBySetAndNumber(test.set, test.number, "en") ?: continue
@@ -217,7 +437,7 @@ class ScannerViewModel(
         }
     }
 
-    fun clearSession() = _state.update { it.copy(session = emptyList(), status = ScanStatus.Searching) }
+    fun clearSession() = _state.update { it.copy(session = emptyList(), choices = emptyList(), status = ScanStatus.Searching) }
 
     private var discarded: List<SessionEntry> = emptyList()
 
@@ -270,10 +490,26 @@ class ScannerViewModel(
             TestCard("dmu", "108", exact = false),
         )
 
-        const val REQUIRED_STABLE_FRAMES = 2
-        const val UNLOCK_AFTER_MS = 700L
+        const val MAX_CHOICES = 20
+
+        const val ANNOUNCE_AFTER_MS = 350L
+        const val ANNOUNCE_FRAMES = 3
+
         const val RETRY_FAILED_AFTER_MS = 4_000L
-        const val NAME_MATCH_THRESHOLD = 0.75
-        const val ART_WAIT_MS = 1_500L
+        val RETRY_WAITS_MS = listOf(500L, 2_000L, 4_000L, 8_000L, 15_000L)
+
+        const val LAND_LOOKING_MS = 1_800L
+
+        const val ASKING_MS = 2_000L
+
+        const val UNCLEAR_STILL_MS = 700L
+
+        const val CUT_OFF_FRAMES = 4
+
+        const val LAND_FRAMES_UNKNOWN = 4
+
+        const val OTHER_FRAMES = 2
+
+        val landCards = mutableMapOf<String, ScryfallCard>()
     }
 }

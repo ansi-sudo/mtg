@@ -1,5 +1,12 @@
 package com.example.mtg.scanner
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
+import coil3.compose.AsyncImage
+import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.settings.PriceSettings
 import android.Manifest
 import android.content.pm.ApplicationInfo
@@ -31,6 +38,7 @@ import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -134,8 +142,7 @@ fun ScannerScreen(
         Box(Modifier.fillMaxSize()) {
             CameraPreview(
                 torchOn = torchOn,
-                onLines = { lines, art -> active.get().onFrame(lines, art) },
-                wantsArt = { active.get().wantsArt() },
+                onFrame = { active.get().onFrame(it) },
                 modifier = Modifier.fillMaxSize(),
             )
             if (bulkMode) Scanner(viewModel, deckId, onDone) else LookUpScanner(viewModel, onCardFound, onBulkScan = { bulkMode = true })
@@ -238,8 +245,9 @@ private fun Scanner(viewModel: ScannerViewModel, deckId: String?, onDone: () -> 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusPill(state.status, flash = flash, destination = deck?.name, modifier = Modifier.weight(1f, fill = false))
+                StatusPill(state.status, state.choices.firstOrNull(), flash = flash, destination = deck?.name, modifier = Modifier.weight(1f, fill = false))
             }
+            PrintingChoice(state.choices.firstOrNull(), viewModel::choose)
 
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
@@ -281,6 +289,7 @@ private fun LookUpScanner(viewModel: ScannerViewModel, onCardFound: (String) -> 
     val openCard by rememberUpdatedState(onCardFound)
 
     LaunchedEffect(viewModel) { viewModel.resetStatus() }
+    DisposableEffect(viewModel) { onDispose { viewModel.cancelShots() } }
     val flash = rememberScanFeedback(viewModel.events)
     LaunchedEffect(viewModel) {
         viewModel.found.collect {
@@ -293,10 +302,12 @@ private fun LookUpScanner(viewModel: ScannerViewModel, onCardFound: (String) -> 
         GuideOverlay(highlight = state.status is ScanStatus.Found, foil = false, flash = flash, modifier = Modifier.fillMaxSize())
         StatusPill(
             state.status,
+            state.choices.firstOrNull(),
             flash = flash,
             lookUp = true,
             modifier = Modifier.statusBarsPadding().padding(16.dp),
         )
+        PrintingChoice(state.choices.firstOrNull(), viewModel::choose)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val frameBottom = with(LocalDensity.current) {
                 GuideFrame.rectIn(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()).bottom.toDp()
@@ -384,8 +395,7 @@ private fun CommitSessionSheet(state: ScannerUiState, onDismiss: () -> Unit, onC
 @Composable
 private fun CameraPreview(
     torchOn: Boolean,
-    onLines: (List<OcrLine>, CardFingerprint?) -> Unit,
-    wantsArt: () -> Boolean,
+    onFrame: (Snapshot?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -394,23 +404,24 @@ private fun CameraPreview(
     val controller = remember {
         LifecycleCameraController(context).apply {
             setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
-            val selector = ResolutionSelector.Builder()
+            fun selector(width: Int, height: Int) = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                 .setResolutionStrategy(
-                    ResolutionStrategy(
-                        android.util.Size(1920, 1080),
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
-                    )
+                    ResolutionStrategy(android.util.Size(width, height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
                 )
                 .build()
-            previewResolutionSelector = selector
-            imageAnalysisResolutionSelector = selector
+            previewResolutionSelector = selector(1920, 1080)
+            imageAnalysisResolutionSelector = selector(2560, 1440)
         }
     }
 
     DisposableEffect(controller, lifecycleOwner) {
         val executor = Executors.newSingleThreadExecutor()
-        val analyzer = CardTextAnalyzer(onLines, wantsArt)
+        val analyzer = CameraWatcher(onFrame)
+        Thread {
+            Badges.get(context.applicationContext)
+            LandPack.get(context.applicationContext)?.warmUp()
+        }.start()
         controller.setImageAnalysisAnalyzer(executor, analyzer)
         controller.bindToLifecycle(lifecycleOwner)
         onDispose {
@@ -501,6 +512,7 @@ private fun GuideOverlay(highlight: Boolean, foil: Boolean, flash: ScanFlash, mo
 @Composable
 private fun StatusPill(
     status: ScanStatus,
+    choice: Choice?,
     flash: ScanFlash,
     modifier: Modifier = Modifier,
     lookUp: Boolean = false,
@@ -509,15 +521,17 @@ private fun StatusPill(
     val c = MaterialTheme.colorScheme
     val text = when (status) {
         ScanStatus.Searching -> when {
+            choice != null -> "Which ${choice.cards.first().frontName} is it?"
             destination != null -> "Scanning into $destination"
             lookUp -> "Point at a card to look it up"
             else -> "Line the card up with the frame"
         }
-        ScanStatus.LookingUp -> "Looking upâ¦"
-        ScanStatus.MatchingArt -> "Matching the artworkâ¦"
+        ScanStatus.CutOff -> "Get the whole card in the frame"
+        ScanStatus.Waiting -> "Waiting for internet"
+        ScanStatus.Captured -> if (lookUp) "Got it" else "Got it. Next card"
         is ScanStatus.Added -> "Added ${status.card.frontName}"
         is ScanStatus.Found -> "Found ${status.card.frontName}"
-        ScanStatus.NotFound -> "Couldn't identify. Hold steady"
+        is ScanStatus.Missed -> "Couldn't place ${status.name ?: "that card"}. Try it again"
         is ScanStatus.Error -> status.message
     }
     val success = status is ScanStatus.Added || status is ScanStatus.Found
@@ -548,6 +562,47 @@ private fun StatusPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun PrintingChoice(choice: Choice?, onChoose: (Choice, ScryfallCard?) -> Unit) {
+    if (choice == null) return
+    LazyRow(
+        modifier = Modifier.statusBarsPadding().padding(top = 72.dp).fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(choice.cards, key = { it.id }) { card ->
+            Surface(
+                onClick = { onChoose(choice, card) },
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(Modifier.width(132.dp).padding(8.dp)) {
+                    AsyncImage(
+                        model = card.imageNormal,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(GuideFrame.CARD_ASPECT).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Text(
+                        card.setName,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Text(
+                        "${card.setCode.uppercase()} #${card.collectorNumber}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            FilledTonalButton(onClick = { onChoose(choice, null) }) { Text("Skip") }
         }
     }
 }

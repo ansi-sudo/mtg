@@ -123,4 +123,77 @@ class CardTextParserTest {
         assertEquals(false, CardTextParser.looksLikeCard(bookPage))
         assertEquals(false, CardTextParser.looksLikeCard(listOf(line("Lightning Bolt", 0.3f, 0.06f))))
     }
+
+    @Test
+    fun `full-art land is named by its type line`() {
+        val land = CardTextParser.parse(
+            listOf(
+                line("Basic Land — Forest", 0.3f, 0.87f),
+                line("L 0276", 0.1f, 0.93f),
+                line("DSK • EN Dan Mumford", 0.25f, 0.96f),
+                line("™ & © 2024 Wizards of the Coast", 0.75f, 0.96f),
+            )
+        )
+        assertEquals("Forest", land.name)
+        assertEquals("dsk", land.setCode)
+        assertEquals("276", land.collectorNumber)
+        assertEquals("Dan Mumford", land.artist)
+        assertEquals(2024, land.year)
+        assertEquals('L', land.rarity)
+    }
+
+    @Test
+    fun `basic lands are recognised in other languages`() {
+        fun nameOf(name: String, type: String) = CardTextParser.parse(listOf(line(name, 0.2f, 0.06f), line(type, 0.3f, 0.58f))).name
+        assertEquals("Forest", nameOf("Wald", "Standardland — Wald"))
+        assertEquals("Island", nameOf("Île", "Terrain de base : île"))
+        assertEquals("Swamp", nameOf("Swamp", "Land"))
+        assertEquals("Snow-Covered Island", nameOf("Snow-Covered Island", "Basic Snow Land — Island"))
+        assertEquals("Breeding Pool", nameOf("Breeding Pool", "Land — Forest Island"))
+    }
+
+    @Test
+    fun `half a collector line is still used`() {
+        val old = CardTextParser.parse(
+            listOf(
+                line("Forest", 0.2f, 0.06f),
+                line("Basic Land — Forest", 0.3f, 0.58f),
+                line("John Avon", 0.2f, 0.93f),
+                line("™ & © 1993-2009 Wizards of the Coast LLC 246/249", 0.4f, 0.96f),
+            )
+        )
+        assertNull(old.setCode)
+        assertEquals("246", old.collectorNumber)
+        assertEquals("John Avon", old.artist)
+        assertEquals(2009, old.year)
+    }
+
+    @Test
+    fun `evidence is voted over frames`() {
+        val evidence = CardEvidence()
+        evidence.add(CardText(name = "Forest", collectorNumber = "276"))
+        evidence.add(CardText(name = "Forest", setCode = "dsk", collectorNumber = "276"))
+        evidence.add(CardText(name = "Forest", collectorNumber = "278"))
+        assertEquals("dsk", evidence.best().setCode)
+        assertEquals("276", evidence.best().collectorNumber)
+    }
+
+    @Test
+    fun `rules text that mentions a type is not the type line`() {
+        val lines = listOf(
+            line("Auspicious Arrival", 0.3f, 0.06f),
+            line("Instant", 0.15f, 0.58f),
+            line("an artifact with \"2, Sacrifice this artifact:", 0.4f, 0.7f),
+        )
+        assertEquals("Instant", CardTextParser.findTypeLine(lines)?.text)
+    }
+
+    @Test
+    fun `a basic land's type line gives its language`() {
+        fun languageOf(type: String) = CardTextParser.parse(listOf(line(type, 0.3f, 0.58f))).language
+        assertEquals("fr", languageOf("Terrain de base : plaine"))
+        assertEquals("de", languageOf("Standardland — Wald"))
+        assertEquals("en", languageOf("Basic Land — Plains"))
+        assertNull(languageOf("Land — Forest Island"))
+    }
 }
