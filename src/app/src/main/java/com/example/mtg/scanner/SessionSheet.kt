@@ -62,6 +62,7 @@ internal val FoilColors = listOf(
 @Composable
 fun SessionSheet(
     state: ScannerUiState,
+    destination: String?,
     onChangeQuantity: (key: String, delta: Int) -> Unit,
     onSwitchFinish: (key: String, all: Boolean) -> Unit,
     onClear: () -> Unit,
@@ -78,6 +79,7 @@ fun SessionSheet(
     ) {
         TrayHeader(
             state = state,
+            destination = destination,
             onClear = onClear,
             onAddToCollection = onAddToCollection,
             onAddTestCards = onAddTestCards,
@@ -115,6 +117,7 @@ fun SessionSheet(
 @Composable
 private fun TrayHeader(
     state: ScannerUiState,
+    destination: String?,
     onClear: () -> Unit,
     onAddToCollection: () -> Unit,
     onAddTestCards: (() -> Unit)?,
@@ -136,16 +139,23 @@ private fun TrayHeader(
                     modifier = Modifier.alignByBaseline(),
                 )
             }
-            if (empty) {
+            val message = scanMessage(state)
+            val hint = when {
+                message != null -> message
+                !empty -> null
+                destination != null -> "Scanning into $destination"
+                else -> "Scanned cards wait here until you add them"
+            }
+            if (hint == null) {
+                TrayFacts(state)
+            } else {
                 Text(
-                    "Scanned cards wait here until you add them",
+                    hint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            } else {
-                TrayFacts(state)
             }
         }
         if (empty && onAddTestCards != null) {
@@ -208,7 +218,7 @@ private fun TrayFacts(state: ScannerUiState) {
 }
 
 @Composable
-private fun RollingNumber(value: Int, style: TextStyle, modifier: Modifier = Modifier) {
+internal fun RollingNumber(value: Int, style: TextStyle, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = value,
         transitionSpec = {
@@ -427,5 +437,19 @@ private fun QuantityStepper(quantity: Int, onChange: (Int) -> Unit) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = "One more", modifier = Modifier.size(16.dp))
             }
         }
+    }
+}
+
+private fun scanMessage(state: ScannerUiState): String? {
+    val choice = state.choices.firstOrNull()
+    if (choice != null) return "Which ${choice.cards.first().frontName} is it?"
+    return when (val status = state.status) {
+        ScanStatus.Searching, is ScanStatus.Found -> null
+        ScanStatus.CutOff -> "Get the whole card in the frame"
+        ScanStatus.Waiting -> "Waiting for internet"
+        ScanStatus.Captured -> "Got it. Next card"
+        is ScanStatus.Added -> "Added ${status.card.frontName}"
+        is ScanStatus.Missed -> "Couldn't place ${status.name ?: "that card"}. Try it again"
+        is ScanStatus.Error -> status.message
     }
 }

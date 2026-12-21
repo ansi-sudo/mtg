@@ -109,7 +109,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onFrame(snapshot: Snapshot?) {
-        if (foundOne) {
+        if (foundOne || _state.value.choices.isNotEmpty()) {
             snapshot?.recycle()
             return
         }
