@@ -712,7 +712,7 @@ private fun DeckGridItem(summary: DeckSummary, modifier: Modifier = Modifier, on
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (deck.cards.isNotEmpty()) ColorIdentity(deck.colors, size = 16.dp)
             if (!summary.showsProgress) {
-                Spacer(Modifier.width(6.dp))
+                if (deck.cards.isNotEmpty()) Spacer(Modifier.width(6.dp))
                 Text(
                     if (deck.cards.isNotEmpty()) "· ${cardCount(summary.total)}" else cardCount(summary.total),
                     style = MaterialTheme.typography.bodyMedium,
