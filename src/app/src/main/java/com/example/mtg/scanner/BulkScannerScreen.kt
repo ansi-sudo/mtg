@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,16 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,40 +35,31 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mtg.R
 
 @Composable
-internal fun BulkScanner(viewModel: ScannerViewModel, onQuickScan: () -> Unit) {
+internal fun BulkScanner(viewModel: ScannerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.resetStatus() }
-    val flash = rememberScanFeedback(viewModel.events)
+    rememberScanFeedback(viewModel.events)
     val context = LocalContext.current
     val isDebuggable = remember { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
 
     BulkScanSheetHost(state = state, onChoose = viewModel::choose) {
         BulkTrayHost(
             state = state,
-            onChangeQuantity = viewModel::changeQuantity,
-            onSwitchFinish = viewModel::switchFinish,
+            viewModel = viewModel,
             onAddTestCards = viewModel::addTestCards.takeIf { isDebuggable },
         ) { peekHeight ->
-            BulkGuideOverlay(highlight = state.status is ScanStatus.Added, foil = false, flash = flash, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-                ScannedCount(state.cardCount)
-            }
+            BulkGuideOverlay(progress = rememberScanProgress(state.scanning && state.pending == null, done = state.completing), foil = state.foilMode, modifier = Modifier.fillMaxSize())
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val frameBottom = with(LocalDensity.current) {
                     GuideFrame.rectIn(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()).bottom.toDp()
@@ -84,39 +71,21 @@ internal fun BulkScanner(viewModel: ScannerViewModel, onQuickScan: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
                     BulkCameraToggle(
+                        label = "Foil",
+                        icon = R.drawable.ic_auto_awesome,
+                        on = state.foilMode,
+                        onClick = viewModel::toggleFoilMode,
+                        onBrush = Brush.horizontalGradient(FoilColors),
+                        onContent = Color(0xFF3A3150),
+                    )
+                    BulkCameraToggle(
                         label = "Torch",
                         icon = R.drawable.ic_flashlight_on,
                         on = state.torchOn,
                         onClick = viewModel::toggleTorch,
                     )
-                    BulkCameraToggle(
-                        label = "Quick scan",
-                        icon = R.drawable.ic_document_scanner,
-                        on = false,
-                        onClick = onQuickScan,
-                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ScannedCount(count: Int) {
-    Row(
-        modifier = Modifier
-            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-            .height(44.dp)
-            .padding(horizontal = 18.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Icon(painterResource(R.drawable.ic_style), contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            RollingNumber(count, style = MaterialTheme.typography.titleMedium)
-            Text(if (count == 1) " card" else " cards", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -156,16 +125,10 @@ private fun BulkCameraToggle(
 }
 
 @Composable
-private fun BulkGuideOverlay(highlight: Boolean, foil: Boolean, flash: ScanFlash, modifier: Modifier = Modifier) {
+private fun BulkGuideOverlay(progress: () -> Float, foil: Boolean, modifier: Modifier = Modifier) {
+    val outline: Brush = if (foil) Brush.sweepGradient(FoilColors + FoilColors.first()) else SolidColor(Color.White)
     val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val outline: Brush = when {
-        highlight -> SolidColor(primary)
-        foil -> Brush.sweepGradient(FoilColors + FoilColors.first())
-        else -> SolidColor(Color.White)
-    }
     Canvas(modifier) {
-        val glow = flash.glow.value
         val rect = GuideFrame.rectIn(size.width, size.height)
         val corner = CornerRadius(rect.width() * 0.045f)
         val topLeft = Offset(rect.left, rect.top)
@@ -181,40 +144,13 @@ private fun BulkGuideOverlay(highlight: Boolean, foil: Boolean, flash: ScanFlash
         clipPath(hole, clipOp = ClipOp.Difference) {
             drawRect(Color.Black.copy(alpha = 0.45f))
         }
-        if (glow > 0f) {
-            drawRoundRect(primary.copy(alpha = 0.35f * glow), topLeft, guideSize, corner)
-            val spread = 10.dp.toPx() * glow
-            drawRoundRect(
-                color = primary.copy(alpha = 0.5f * glow),
-                topLeft = Offset(rect.left - spread / 2, rect.top - spread / 2),
-                size = Size(rect.width() + spread, rect.height() + spread),
-                cornerRadius = CornerRadius(corner.x + spread / 2),
-                style = Stroke(width = spread),
-            )
-        }
         drawRoundRect(
             brush = outline,
             topLeft = topLeft,
             size = guideSize,
             cornerRadius = corner,
-            style = Stroke(width = (if (highlight || foil) 4.dp.toPx() else 2.dp.toPx()) + 2.dp.toPx() * glow),
+            style = Stroke(width = if (foil) 4.dp.toPx() else 2.dp.toPx()),
         )
-
-        val tickAlpha = (glow / 0.35f).coerceIn(0f, 1f)
-        if (tickAlpha > 0f) {
-            val c = Offset(rect.centerX(), rect.centerY())
-            val r = 36.dp.toPx() * flash.pop.value
-            drawCircle(primary.copy(alpha = tickAlpha), radius = r, center = c)
-            val tick = Path().apply {
-                moveTo(c.x - 0.42f * r, c.y + 0.02f * r)
-                lineTo(c.x - 0.12f * r, c.y + 0.32f * r)
-                lineTo(c.x + 0.45f * r, c.y - 0.28f * r)
-            }
-            drawPath(
-                tick,
-                onPrimary.copy(alpha = tickAlpha),
-                style = Stroke(width = 0.16f * r, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
+        drawScanProgress(rect, corner.x, progress(), primary)
     }
 }

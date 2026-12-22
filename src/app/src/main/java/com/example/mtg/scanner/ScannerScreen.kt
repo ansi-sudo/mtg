@@ -13,6 +13,7 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -95,6 +97,7 @@ import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Finish
 import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.settings.PriceSettings
+import com.example.mtg.data.settings.ScanMode
 import com.example.mtg.ui.card.LastPlace
 import com.example.mtg.ui.card.PlacePicker
 import com.example.mtg.ui.components.ActionSheet
@@ -120,6 +123,7 @@ fun ScannerScreen(
         },
     )
     viewModel.lookUpOnly = !bulkMode
+    viewModel.confirmScans = bulkMode && deckId == null
     val active = remember { AtomicReference(viewModel) }.apply { set(viewModel) }
     val context = LocalContext.current
     var hasPermission by remember {
@@ -136,21 +140,54 @@ fun ScannerScreen(
 
     if (hasPermission) {
         val state = viewModel.state.collectAsStateWithLifecycle().value
-        Box(Modifier.fillMaxSize()) {
+        val switchable = deckId == null
+        val selectMode = { mode: ScanMode -> bulkMode = mode == ScanMode.Bulk }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .swipeBetweenScanModes(switchable && state.choices.isEmpty() && !state.reviewing && state.pending == null, selectMode),
+        ) {
             CameraPreview(
                 torchOn = state.torchOn,
-                paused = state.choices.isNotEmpty(),
+                paused = state.choices.isNotEmpty() || state.reviewing ||
+                    !bulkMode && (state.completing || state.status is ScanStatus.Found),
                 onFrame = { active.get().onFrame(it) },
                 modifier = Modifier.fillMaxSize(),
             )
             when {
                 deckId != null -> Scanner(viewModel, deckId, onDone)
-                bulkMode -> BulkScanner(viewModel, onQuickScan = { bulkMode = false })
-                else -> LookUpScanner(viewModel, onCardFound, onBulkScan = { bulkMode = true })
+                bulkMode -> BulkScanner(viewModel)
+                else -> LookUpScanner(viewModel, onCardFound)
             }
+            if (switchable) ScanModeSwitch(
+                mode = if (bulkMode) ScanMode.Bulk else ScanMode.Quick,
+                onSelect = selectMode,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp),
+            )
+            ScannerBackButton(onDone)
+            if (switchable && bulkMode) PendingScanOverlay(viewModel)
         }
     } else {
-        PermissionRationale(onRequest = { launcher.launch(Manifest.permission.CAMERA) })
+        Box(Modifier.fillMaxSize()) {
+            PermissionRationale(onRequest = { launcher.launch(Manifest.permission.CAMERA) })
+            ScannerBackButton(onDone)
+        }
+    }
+}
+
+@Composable
+private fun ScannerBackButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.statusBarsPadding().padding(start = 12.dp, top = 14.dp).size(48.dp),
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.45f),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+        }
     }
 }
 
@@ -277,22 +314,26 @@ private fun Scanner(viewModel: ScannerViewModel, deckId: String?, onDone: () -> 
 }
 
 @Composable
-private fun LookUpScanner(viewModel: ScannerViewModel, onCardFound: (String) -> Unit, onBulkScan: () -> Unit) {
+private fun LookUpScanner(viewModel: ScannerViewModel, onCardFound: (String) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val openCard by rememberUpdatedState(onCardFound)
 
     LaunchedEffect(viewModel) { viewModel.resetStatus() }
     DisposableEffect(viewModel) { onDispose { viewModel.cancelShots() } }
     val flash = rememberScanFeedback(viewModel.events)
+    val foundCard = rememberFoundCardState()
     LaunchedEffect(viewModel) {
         viewModel.found.collect {
-            delay(FOUND_PAUSE_MS)
-            openCard(it.id)
+            foundCard.anchor(it.card)
+            openCard(it.card.id)
         }
     }
 
     ScanSheetHost(state = state, onChoose = viewModel::choose) {
-        GuideOverlay(highlight = state.status is ScanStatus.Found, foil = false, flash = flash, modifier = Modifier.fillMaxSize())
+        val found = state.status is ScanStatus.Found
+        val progress = rememberScanProgress(state.scanning, done = found || state.completing)
+        GuideOverlay(highlight = found, foil = false, flash = flash, modifier = Modifier.fillMaxSize(), progress = progress)
+        FoundCardAnchor(foundCard)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val frameBottom = with(LocalDensity.current) {
                 GuideFrame.rectIn(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()).bottom.toDp()
@@ -309,12 +350,6 @@ private fun LookUpScanner(viewModel: ScannerViewModel, onCardFound: (String) -> 
                     icon = R.drawable.ic_flashlight_on,
                     on = state.torchOn,
                     onClick = viewModel::toggleTorch,
-                )
-                CameraToggle(
-                    label = "Bulk scan",
-                    icon = R.drawable.ic_style,
-                    on = false,
-                    onClick = onBulkScan,
                 )
             }
         }
@@ -425,10 +460,11 @@ private fun CameraPreview(
     LaunchedEffect(torchOn) { controller.enableTorch(torchOn) }
 
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.clipToBounds(),
         factory = { ctx ->
             PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 this.controller = controller
             }
         },
@@ -436,7 +472,13 @@ private fun CameraPreview(
 }
 
 @Composable
-private fun GuideOverlay(highlight: Boolean, foil: Boolean, flash: ScanFlash, modifier: Modifier = Modifier) {
+private fun GuideOverlay(
+    highlight: Boolean,
+    foil: Boolean,
+    flash: ScanFlash,
+    modifier: Modifier = Modifier,
+    progress: () -> Float = { 0f },
+) {
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val outline: Brush = when {
@@ -479,6 +521,7 @@ private fun GuideOverlay(highlight: Boolean, foil: Boolean, flash: ScanFlash, mo
             cornerRadius = corner,
             style = Stroke(width = (if (highlight || foil) 4.dp.toPx() else 2.dp.toPx()) + 2.dp.toPx() * glow),
         )
+        drawScanProgress(rect, corner.x, progress(), primary)
 
         val tickAlpha = (glow / 0.35f).coerceIn(0f, 1f)
         if (tickAlpha > 0f) {
@@ -540,7 +583,6 @@ private fun PrintingChoice(choice: Choice?, onChoose: (Choice, ScryfallCard?) ->
     }
 }
 
-private const val FOUND_PAUSE_MS = 450L
 
 @Composable
 private fun PermissionRationale(onRequest: () -> Unit) {

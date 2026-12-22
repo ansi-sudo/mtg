@@ -5,8 +5,11 @@ import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
 import com.example.mtg.data.scryfall.ScryfallCard
 import com.example.mtg.data.scryfall.ScryfallClient
+import com.example.mtg.ui.components.CARD_BACK_URL
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,12 +49,18 @@ data class SessionEntry(
         get() = card.card.price(if (foil) Finish.Foil else Finish.NonFoil) ?: card.card.price(if (foil) Finish.NonFoil else Finish.Foil)
 }
 
+data class PendingScan(val id: Int, val entry: SessionEntry)
+
 data class ScannerUiState(
     val status: ScanStatus = ScanStatus.Searching,
     val session: List<SessionEntry> = emptyList(),
     val choices: List<Choice> = emptyList(),
     val torchOn: Boolean = false,
     val foilMode: Boolean = false,
+    val reviewing: Boolean = false,
+    val pending: PendingScan? = null,
+    val scanning: Boolean = false,
+    val completing: Boolean = false,
 ) {
     val cardCount: Int get() = session.sumOf { it.quantity }
     val totalValue: Double get() = session.sumOf { (it.unitPrice ?: 0.0) * it.quantity }
@@ -72,6 +81,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     val events = _events.receiveAsFlow()
 
     var lookUpOnly = false
+    var confirmScans = false
 
     private val _found = Channel<ScryfallCard>(Channel.BUFFERED)
     val found = _found.receiveAsFlow()
@@ -97,24 +107,26 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var foundOne = false
     private var choiceIds = 0
+    private var pendingIds = 0
 
     fun resetStatus() {
         foundOne = false
-        _state.update { it.copy(status = ScanStatus.Searching) }
+        _state.update { it.copy(status = ScanStatus.Searching, scanning = false, completing = false) }
     }
 
     fun cancelShots() {
         shots.values.toList().forEach { it.cancel() }
-        _state.update { it.copy(choices = emptyList()) }
+        _state.update { it.copy(choices = emptyList(), scanning = false, completing = false) }
     }
 
     fun onFrame(snapshot: Snapshot?) {
-        if (foundOne || _state.value.choices.isNotEmpty()) {
+        if (foundOne || _state.value.choices.isNotEmpty() || _state.value.reviewing || ((_state.value.pending != null || _state.value.completing) && snapshot != null)) {
             snapshot?.recycle()
             return
         }
         when (watch.see(snapshot?.text, SystemClock.elapsedRealtime())) {
             CardWatch.Seen.Gone -> {
+                if (shots.keys.none { !it.done }) setScanning(false)
                 leave()
                 previous = null
                 settleIn()
@@ -164,6 +176,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
             Framing.CutOff -> false
         }
         if (ready) return take(snapshot)
+        if (snapshot.framing != Framing.CutOff) setScanning(true) else if (cutOffFrames >= CUT_OFF_FRAMES) setScanning(false)
         snapshot.recycle()
         if (cutOffFrames == CUT_OFF_FRAMES) _state.update { it.copy(status = ScanStatus.CutOff) }
     }
@@ -176,6 +189,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val shot = Shot(foil = _state.value.foilMode, before = before)
         before?.after = shot
         current = shot
+        setScanning(true)
         shot.offer(snapshot)
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) { workOut(shot) }
         shots[shot] = job
@@ -215,9 +229,15 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun settle(shot: Shot) = _state.update { state ->
+        val others = shots.keys.filter { it !== shot && !it.done }
         val pending = state.status == ScanStatus.Captured || state.status == ScanStatus.Waiting
-        if (pending && shots.keys.none { it !== shot && !it.done && it.announced }) state.copy(status = ScanStatus.Searching) else state
+        state.copy(
+            status = if (pending && others.none { it.announced }) ScanStatus.Searching else state.status,
+            scanning = state.scanning && others.isNotEmpty(),
+        )
     }
+
+    private fun setScanning(scanning: Boolean) = _state.update { it.copy(scanning = scanning) }
 
     private suspend fun develop(shot: Shot, snapshot: Snapshot): Identified.One? {
         val evidence = shot.evidence
@@ -232,8 +252,8 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
             evidence.add(snapshot.text)
             landFound(pack!!, shot, moreToCome = true)?.let { return it }
         }
-        val lines = withContext(darkroom) { reader.withFooter(snapshot.lines, snapshot.picture, snapshot.guide) }
-        evidence.add(CardTextParser.parse(lines))
+        val text = withContext(darkroom) { reader.read(snapshot) }
+        evidence.add(text)
         if (scores != null) {
             landFound(pack!!, shot, moreToCome = true)?.let { return it }
             val unknown = LandChooser.decide(pack.printings(scores.name), evidence.landScores, evidence.reads) == LandVerdict.Unknown
@@ -241,7 +261,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
         withContext(darkroom) {
             evidence.add(reader.picture(snapshot.picture, snapshot.guide))
-            val typeLine = CardTextParser.findTypeLine(lines)?.y
+            val typeLine = CardTextParser.findTypeLine(snapshot.lines)?.y
             if (typeLine != null) Badges.get(getApplication())?.let { evidence.add(it.match(snapshot.picture, snapshot.guide, typeLine)) }
         }
         val keepReading = shot.askedAt == null && shot.open && SystemClock.elapsedRealtime() < shot.deadline
@@ -349,11 +369,17 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         if (lookUpOnly) {
             if (foundOne) return
             foundOne = true
+            awaitPicture(card)
             _state.update { it.copy(status = ScanStatus.Found(card)) }
             _events.send(ScanEvent.Added)
             _found.send(card)
         } else {
-            addToSession(card, exact, foil)
+            if (confirmScans) {
+                fillBorder(card)
+                hold(card, exact, foil)
+            } else {
+                addToSession(card, exact, foil)
+            }
             _state.update { it.copy(status = ScanStatus.Added(card, exact)) }
             _events.send(ScanEvent.Added)
         }
@@ -362,7 +388,54 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     fun choose(choice: Choice, card: ScryfallCard?) {
         if (_state.value.choices.none { it.id == choice.id }) return
         _state.update { state -> state.copy(choices = state.choices.filterNot { it.id == choice.id }) }
-        if (card != null) viewModelScope.launch { accept(card, exact = true, choice.foil) }
+        if (card == null) return
+        confirmPending()
+        addToSession(card, exact = true, choice.foil)
+        _state.update { it.copy(status = ScanStatus.Added(card, exactPrinting = true)) }
+        _events.trySend(ScanEvent.Added)
+    }
+
+    private suspend fun fillBorder(card: ScryfallCard) = awaitPicture(card, FILL_BORDER_MS)
+
+    private suspend fun awaitPicture(card: ScryfallCard, atLeastMillis: Long = 0) {
+        _state.update { it.copy(completing = true, scanning = false) }
+        val front = card.card.imageNormal?.let(::preload)
+        preload(card.card.imageBack ?: CARD_BACK_URL)
+        card.card.imageArtCrop?.let(::preload)
+        delay(atLeastMillis)
+        withTimeoutOrNull(IMAGE_WAIT_MS) { front?.job?.await() }
+    }
+
+    private fun preload(url: String) =
+        SingletonImageLoader.get(getApplication()).enqueue(ImageRequest.Builder(getApplication<Application>()).data(url).build())
+
+    private fun hold(card: ScryfallCard, exact: Boolean, foil: Boolean) {
+        confirmPending()
+        _state.update { it.copy(pending = PendingScan(pendingIds++, SessionEntry(card, 1, exact, foil)), completing = false) }
+    }
+
+    fun confirmPending() {
+        val entry = _state.value.pending?.entry ?: return
+        _state.update { it.copy(pending = null) }
+        addToSession(entry.card, entry.exactPrinting, entry.foil)
+    }
+
+    fun addPending() {
+        confirmPending()
+        rearm()
+    }
+
+    fun dismissPending() {
+        _state.update { it.copy(pending = null, status = ScanStatus.Searching) }
+        rearm()
+    }
+
+    private fun rearm() {
+        setScanning(false)
+        leave()
+        previous = null
+        settleIn()
+        watch.forget()
     }
 
     private fun checkForNext(shot: Shot, snapshot: Snapshot) {
@@ -390,7 +463,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
             return LandChooser.isOther(pack.printings(name), scores, look)
         }
         if (card == null) return false
-        val text = CardTextParser.parse(withContext(darkroom) { reader.withFooter(snapshot.lines, snapshot.picture, snapshot.guide) })
+        val text = withContext(darkroom) { reader.read(snapshot) }
         val key = text.lookupKey
         val sameAsBefore = key == otherKey
         otherKey = key
@@ -423,6 +496,52 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun setReviewing(reviewing: Boolean) {
+        if (reviewing && _state.value.pending != null) addPending()
+        _state.update { it.copy(reviewing = reviewing) }
+    }
+
+    fun setQuantity(cardId: String, foil: Boolean, quantity: Int) = _state.update { state ->
+        val index = state.session.indexOfFirst { it.card.id == cardId && it.foil == foil }
+        val session = state.session.toMutableList()
+        if (index >= 0) {
+            if (quantity > 0) session[index] = session[index].copy(quantity = quantity) else session.removeAt(index)
+        } else {
+            val twin = state.session.indexOfFirst { it.card.id == cardId }
+            if (twin < 0 || quantity <= 0) return@update state
+            session.add(twin + 1, session[twin].copy(foil = foil, quantity = quantity))
+        }
+        state.copy(session = session)
+    }
+
+    fun confirmPrinting(cardId: String) = _state.update { state ->
+        state.copy(session = state.session.map { if (it.card.id == cardId) it.copy(exactPrinting = true) else it })
+    }
+
+    fun remove(keys: Set<String>): List<IndexedValue<SessionEntry>> {
+        val removed = _state.value.session.withIndex().filter { it.value.key in keys }
+        _state.update { state -> state.copy(session = state.session.filterNot { it.key in keys }) }
+        return removed
+    }
+
+    fun removeOne(key: String): List<IndexedValue<SessionEntry>> {
+        val index = _state.value.session.indexOfFirst { it.key == key }
+        if (index < 0) return emptyList()
+        val entry = _state.value.session[index]
+        changeQuantity(key, -1)
+        return listOf(IndexedValue(index, entry.copy(quantity = 1)))
+    }
+
+    fun restore(removed: List<IndexedValue<SessionEntry>>) = _state.update { state ->
+        val session = state.session.toMutableList()
+        removed.forEach { (index, entry) ->
+            val newer = session.indexOfFirst { it.key == entry.key }
+            if (newer >= 0) session[newer] = session[newer].copy(quantity = session[newer].quantity + entry.quantity)
+            else session.add(index.coerceAtMost(session.size), entry)
+        }
+        state.copy(session = session)
+    }
+
     fun addTestCards() {
         viewModelScope.launch {
             try {
@@ -442,6 +561,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     private var discarded: List<SessionEntry> = emptyList()
 
     fun discardSession() {
+        confirmPending()
         discarded = _state.value.session
         clearSession()
     }
@@ -465,14 +585,17 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         val moved = if (all) entry.quantity else 1
         val target = entry.copy(foil = !entry.foil, quantity = moved)
         val twin = state.session.firstOrNull { it.key == target.key }
-        val session = state.session.mapNotNull {
+        val session = state.session.flatMap {
             when (it.key) {
-                key -> it.copy(quantity = it.quantity - moved).takeIf { left -> left.quantity > 0 }
-                target.key -> it.copy(quantity = it.quantity + moved)
-                else -> it
+                key -> listOfNotNull(
+                    it.copy(quantity = it.quantity - moved).takeIf { left -> left.quantity > 0 },
+                    target.takeIf { twin == null },
+                )
+                target.key -> listOf(it.copy(quantity = it.quantity + moved))
+                else -> listOf(it)
             }
         }
-        state.copy(session = if (twin == null) listOf(target) + session else session)
+        state.copy(session = session)
     }
 
     fun toggleFoilMode() = _state.update { it.copy(foilMode = !it.foilMode) }
@@ -491,6 +614,9 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         const val MAX_CHOICES = 20
+
+        const val FILL_BORDER_MS = 450L
+        const val IMAGE_WAIT_MS = 1_500L
 
         const val ANNOUNCE_AFTER_MS = 350L
         const val ANNOUNCE_FRAMES = 3

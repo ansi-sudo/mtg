@@ -1,5 +1,8 @@
 package com.example.mtg.ui.components
 
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.getValue
@@ -11,13 +14,16 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import coil3.compose.rememberAsyncImagePainter
 import com.example.mtg.data.model.Card
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
@@ -31,6 +37,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -103,6 +110,15 @@ val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope
 const val CARD_FLIGHT_MILLIS = 300
 val CardFlightEasing = FastOutSlowInEasing
 
+const val SCAN_KEY_PREFIX = "scan-"
+const val SCAN_FLIGHT_MILLIS = 500
+private const val SCAN_FADE_MILLIS = 350
+private val ScanFlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+private fun cardFlight(key: String) =
+    if (key.startsWith(SCAN_KEY_PREFIX)) tween<Rect>(SCAN_FLIGHT_MILLIS, easing = ScanFlightEasing)
+    else tween<Rect>(CARD_FLIGHT_MILLIS, easing = CardFlightEasing)
+
 object FaceDownCards {
     val byKey = mutableStateMapOf<String, Card>()
 }
@@ -122,9 +138,10 @@ fun Modifier.sharedCardElement(key: String, arrivalTurn: Boolean = true): Modifi
         this@sharedCardElement.sharedElement(
             sharedContentState = rememberSharedContentState(key, config),
             animatedVisibilityScope = animatedScope,
-            boundsTransform = { _, _ -> tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing) },
+            boundsTransform = { _, _ -> cardFlight(key) },
         )
     }
+    if (key.startsWith(SCAN_KEY_PREFIX)) return shared.fadeInOnArrival(animatedScope)
     if (!arrivalTurn) return shared
 
     val faceDown = FaceDownCards.byKey[key]
@@ -153,4 +170,16 @@ fun Modifier.sharedCardElement(key: String, arrivalTurn: Boolean = true): Modifi
                 }
             }
         }
+}
+
+@Composable
+private fun Modifier.fadeInOnArrival(scope: AnimatedVisibilityScope): Modifier {
+    val shown by scope.transition.animateFloat(
+        transitionSpec = { tween(SCAN_FADE_MILLIS, easing = LinearEasing) },
+        label = "arrival fade",
+    ) { state -> if (state == EnterExitState.PreEnter) 0f else 1f }
+    return graphicsLayer {
+        alpha = shown
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
 }
