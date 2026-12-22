@@ -109,17 +109,17 @@ fun Modifier.turnedSideways(angle: () -> Float): Modifier = layout { measurable,
     }
 }
 
-private fun restAngle(card: Card, index: Int): Float {
+private fun restAngle(card: Card, index: Int, frontTurned: Boolean): Float {
     val front = Math.floorMod(index, 2) == 0
-    return if (front) (if (card.sideways) 90f else 0f) else (if (card.sidewaysBack) 90f else 0f)
+    return if (front) (if (frontTurned) 90f else 0f) else (if (card.sidewaysBack) 90f else 0f)
 }
 
-fun sidewaysAngle(card: Card, rotation: Float): Float {
+fun sidewaysAngle(card: Card, rotation: Float, frontTurned: Boolean = card.sideways): Float {
     val index = Math.round(rotation / 180f)
     val offset = rotation - 180f * index
-    val rest = restAngle(card, index)
+    val rest = restAngle(card, index, frontTurned)
     if (offset >= 0f) return rest
-    val entry = -restAngle(card, index - 1)
+    val entry = -restAngle(card, index - 1, frontTurned)
     val t = ((offset + 90f) / 90f).coerceIn(0f, 1f)
     return entry + (rest - entry) * t * t * (3f - 2f * t)
 }
@@ -150,11 +150,12 @@ fun CardImage(
     sheenVisibility: () -> Float = { 1f },
     sidewaysAngle: (() -> Float)? = null,
     shade: (DrawScope.() -> Unit)? = null,
+    turned: Boolean = card.sideways,
 ) {
     Box(
         modifier
             .aspectRatio(CARD_ASPECT_RATIO)
-            .let { if (sidewaysAngle != null) it.turnedSideways(sidewaysAngle) else it.turnedSideways(card.sideways) }
+            .let { if (sidewaysAngle != null) it.turnedSideways(sidewaysAngle) else it.turnedSideways(turned) }
             .shadow(elevation, CardShape, clip = false)
             .clip(CardShape)
     ) {
@@ -319,6 +320,7 @@ fun FlippableCardImage(
     elevation: Dp = 0.dp,
     flightKey: String? = null,
     rotation: Animatable<Float, AnimationVector1D> = remember(card.id) { Animatable(0f) },
+    sidewaysScale: () -> Float = { 1f },
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -393,7 +395,7 @@ fun FlippableCardImage(
     ) {
         val turned = ((rotation.value % 360f) + 360f) % 360f
         val shade: DrawScope.(Boolean) -> Unit = { mirrored -> drawFlipShade(rotation.value, foil, mirrored) }
-        val turn = { sidewaysAngle(card, rotation.value) }
+        val turn = { sidewaysAngle(card, rotation.value) * sidewaysScale() }
         val sheen = {
             val edge = kotlin.math.abs(kotlin.math.sin(Math.toRadians(rotation.value.toDouble()))).toFloat()
             (1f - edge * 8f).coerceIn(0f, 1f)

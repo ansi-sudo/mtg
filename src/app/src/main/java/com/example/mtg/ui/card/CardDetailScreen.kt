@@ -1,4 +1,15 @@
 package com.example.mtg.ui.card
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.getValue
+import com.example.mtg.ui.components.CARD_FLIGHT_MILLIS
+import com.example.mtg.ui.components.CardFlightEasing
+import com.example.mtg.ui.components.LocalNavAnimatedVisibilityScope
+import com.example.mtg.ui.components.UprightCards
+import com.example.mtg.ui.components.LandscapeCards
+import com.example.mtg.data.settings.PageSettings
+import com.example.mtg.ui.components.OpenCard
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -162,24 +173,55 @@ fun CardDetailScreen(
                 .padding(bottom = 24.dp)
         ) {
             Spacer(Modifier.height(64.dp))
-            val showsSideways = card.sideways && (card.sidewaysBack || FaceDownCards.byKey[sharedKey] == null)
+            val pageLandscape = PageSettings.cardPageLandscape.value
+            val showsSideways = pageLandscape && card.sideways && (card.sidewaysBack || FaceDownCards.byKey[sharedKey] == null)
             val collapseAnimated by animateFloatAsState(if (showsSideways) 1f else 0f, label = "sideways")
-            val flipCollapse = remember(card.id) { Animatable(sidewaysFraction(card, 0f)) }
+            val flipCollapse = remember(card.id) { Animatable(if (pageLandscape) sidewaysFraction(card, 0f) else 0f) }
             val flipLanding = if (rotation.isRunning) kotlin.math.abs(rotation.value - rotation.targetValue) < 25f
             else kotlin.math.abs(rotation.value - 180f * Math.round(rotation.value / 180f)) < 0.5f
-            val flipTarget = if (flipLanding) sidewaysFraction(card, rotation.targetValue) else 0f
+            val flipTarget = if (pageLandscape && flipLanding) sidewaysFraction(card, rotation.targetValue) else 0f
             LaunchedEffect(flipTarget) {
                 flipCollapse.animateTo(flipTarget, spring(stiffness = Spring.StiffnessMediumLow))
             }
+            val animatedScope = LocalNavAnimatedVisibilityScope.current
+            val fromUpright = remember(sharedKey) { sharedKey in UprightCards.keys }
+            val fromLandscape = remember(sharedKey) { sharedKey in LandscapeCards.keys }
+            val restScale = if (pageLandscape) 1f else 0f
+            val startScale = when {
+                fromUpright -> 0f
+                fromLandscape -> 1f
+                else -> restScale
+            }
+            DisposableEffect(sharedKey) {
+                OpenCard.key = sharedKey
+                onDispose { if (OpenCard.key == sharedKey) OpenCard.key = null }
+            }
+            if (fromUpright && pageLandscape) {
+                DisposableEffect(sharedKey) {
+                    UprightCards.opened = sharedKey
+                    onDispose { if (UprightCards.opened == sharedKey) UprightCards.opened = null }
+                }
+            }
+            if (fromLandscape && !pageLandscape) {
+                DisposableEffect(sharedKey) {
+                    LandscapeCards.opened = sharedKey
+                    onDispose { if (LandscapeCards.opened == sharedKey) LandscapeCards.opened = null }
+                }
+            }
+            val settle = animatedScope?.transition?.animateFloat(
+                transitionSpec = { tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing) },
+                label = "sideways settle",
+            ) { state -> if (state == EnterExitState.Visible) restScale else startScale }
             FlippableCardImage(
                 card = card,
+                sidewaysScale = { settle?.value ?: restScale },
                 foil = finish != Finish.NonFoil,
                 elevation = 24.dp,
                 flightKey = sharedKey,
                 rotation = rotation,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(if (card.sidewaysBack) 0.92f else 0.74f)
+                    .fillMaxWidth(if (pageLandscape && card.sidewaysBack) 0.92f else 0.74f)
                     .collapsedSideways { if (card.hasBack) flipCollapse.value else collapseAnimated }
                     .sharedCardElement(sharedKey, arrivalTurn = false),
             )

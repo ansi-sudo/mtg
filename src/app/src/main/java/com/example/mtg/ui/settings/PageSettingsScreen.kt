@@ -48,6 +48,15 @@ fun PageSettingsScreen(onBack: () -> Unit) {
                 SwitchRow("Section prices", "What each card type is worth, next to its heading", PageSettings.deckSectionPrices),
             )
         }
+        PageGroup("Double-sided cards", R.drawable.ic_swap_horiz) {
+            listOf(SwitchRow("Show the back first", "Card grids show the back of double-sided cards; the seal turns them", PageSettings.cardsShowBack))
+        }
+        PageGroup("Sideways cards", R.drawable.ic_rotate_right) {
+            listOf(
+                SwitchRow("Turn to landscape", "Card grids turn split cards, Rooms, Battles and planes sideways to read them; off shows them upright as pictured", PageSettings.sidewaysLandscape),
+                SwitchRow("Turn on the card page", "The card page turns these cards sideways to read them; off keeps them upright as pictured", PageSettings.cardPageLandscape),
+            )
+        }
     }
 }
 

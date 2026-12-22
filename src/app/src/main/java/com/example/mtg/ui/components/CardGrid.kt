@@ -1,6 +1,16 @@
 package com.example.mtg.ui.components
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterExitState
 import com.example.mtg.R
+import com.example.mtg.data.settings.PageSettings
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -85,12 +95,51 @@ fun CardGrid(
 
 @Composable
 fun CardGridTile(item: CardGridItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val showBack = PageSettings.cardsShowBack.value
+    var flipped by rememberSaveable(item.key, showBack) { mutableStateOf(showBack) }
+    val turn by animateFloatAsState(if (flipped) 1f else 0f, FlipSpring, label = "tileFlip")
+    val landscape = item.card.sideways && PageSettings.sidewaysLandscape.value
+    if (item.card.sideways && !landscape) {
+        DisposableEffect(item.key) {
+            UprightCards.keys += item.key
+            onDispose { UprightCards.keys -= item.key }
+        }
+    }
+    if (landscape) {
+        DisposableEffect(item.key) {
+            LandscapeCards.keys += item.key
+            onDispose { LandscapeCards.keys -= item.key }
+        }
+    }
+    val upright = item.card.sideways && !landscape
+    val returning = (upright && UprightCards.opened == item.key) || (landscape && LandscapeCards.opened == item.key)
+    val navScope = LocalNavAnimatedVisibilityScope.current
+    val tilt = if (returning && navScope != null) {
+        navScope.transition.animateFloat(
+            transitionSpec = { tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing) },
+            label = "tile tilt",
+        ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
+    } else null
+    val tiltAngle: (() -> Float)? = when {
+        upright -> ({ 90f * (tilt?.value ?: 0f) })
+        landscape && returning -> ({ 90f * (1f - (tilt?.value ?: 0f)) })
+        else -> null
+    }
     Column(modifier.clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().sharedCardElement(item.key)) {
-            if (item.card.hasBack) FlippingTileImage(item) else CardImage(
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .collapsedSideways {
+                    if (!landscape) 0f else if (item.card.hasBack) 1f - turn.coerceIn(0f, 1f) else 1f
+                }
+                .sharedCardElement(item.key)
+        ) {
+            if (item.card.hasBack) FlippingTileImage(item, landscape, turn, flipped, tiltAngle) { flipped = !flipped } else CardImage(
                 card = item.card,
                 foil = item.foil,
                 dimmed = item.dimmed,
+                turned = landscape,
+                sidewaysAngle = tiltAngle,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -115,13 +164,19 @@ fun LazyGridScope.fullWidthItem(key: String? = null, content: @Composable () -> 
 }
 
 @Composable
-private fun BoxScope.FlippingTileImage(item: CardGridItem) {
-    var flipped by rememberSaveable(item.key) { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (flipped) 1f else 0f, FlipSpring, label = "tileFlip")
+private fun BoxScope.FlippingTileImage(item: CardGridItem, landscape: Boolean, turn: Float, flipped: Boolean, tiltAngle: (() -> Float)?, onFlip: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    Box(Modifier.fillMaxWidth().flipTurn({ turn }, shaded = !item.card.sideways)) {
+    var width by remember { mutableIntStateOf(0) }
+    val navScope = LocalNavAnimatedVisibilityScope.current
+    val sealScale = if (navScope != null && OpenCard.key == item.key) {
+        navScope.transition.animateFloat(
+            transitionSpec = { tween(CARD_FLIGHT_MILLIS, easing = CardFlightEasing) },
+            label = "seal scale",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+    } else null
+    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.flipTurn({ turn }, shaded = !item.card.sideways)) {
         if (turn < 0.5f) {
-            CardImage(item.card, Modifier.fillMaxWidth(), foil = item.foil, dimmed = item.dimmed)
+            CardImage(item.card, Modifier.fillMaxWidth(), foil = item.foil, dimmed = item.dimmed, turned = landscape, sidewaysAngle = tiltAngle)
         } else {
             CardBackImage(item.card, Modifier.fillMaxWidth().graphicsLayer { rotationY = 180f }, foil = item.foil)
         }
@@ -131,9 +186,21 @@ private fun BoxScope.FlippingTileImage(item: CardGridItem) {
         flipped = flipped,
         onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-            flipped = !flipped
+            onFlip()
         },
-        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp),
+        modifier = Modifier.align(Alignment.TopStart).offset {
+            val seal = 40.dp.roundToPx()
+            val overlap = 6.dp.roundToPx()
+            val slot = width / CARD_ASPECT_RATIO
+            val short = width * CARD_ASPECT_RATIO
+            val frontBottom = if (landscape) (slot + short) / 2 else slot
+            val bottom = frontBottom + (slot - frontBottom) * turn.coerceIn(0f, 1f)
+            IntOffset(width - seal + overlap, (bottom - seal + overlap).roundToInt())
+        }.graphicsLayer {
+            val scale = sealScale?.value ?: 1f
+            scaleX = scale
+            scaleY = scale
+        },
     )
 }
 

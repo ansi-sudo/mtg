@@ -8,6 +8,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateSetOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -119,6 +123,20 @@ private fun cardFlight(key: String) =
     if (key.startsWith(SCAN_KEY_PREFIX)) tween<Rect>(SCAN_FLIGHT_MILLIS, easing = ScanFlightEasing)
     else tween<Rect>(CARD_FLIGHT_MILLIS, easing = CardFlightEasing)
 
+object OpenCard {
+    var key by mutableStateOf<String?>(null)
+}
+
+object UprightCards {
+    val keys = mutableStateSetOf<String>()
+    var opened by mutableStateOf<String?>(null)
+}
+
+object LandscapeCards {
+    val keys = mutableStateSetOf<String>()
+    var opened by mutableStateOf<String?>(null)
+}
+
 object FaceDownCards {
     val byKey = mutableStateMapOf<String, Card>()
 }
@@ -161,7 +179,7 @@ fun Modifier.sharedCardElement(key: String, arrivalTurn: Boolean = true): Modifi
             if (turn <= 90f || faceDown == null) {
                 drawContent()
             } else {
-                val angle = sidewaysAngle(faceDown, turn)
+                val angle = sidewaysAngle(faceDown, turn, faceDown.sideways && key !in UprightCards.keys)
                 val fraction = (kotlin.math.abs(angle) / 90f).coerceIn(0f, 1f)
                 val long = minOf(size.width, size.height / CARD_ASPECT_RATIO)
                 val short = long * CARD_ASPECT_RATIO

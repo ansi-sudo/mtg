@@ -35,9 +35,14 @@ object PageSettings {
     val deckManaCurve = Toggle("deck_mana_curve", true)
     val deckSectionPrices = Toggle("deck_section_prices", false)
 
+    val cardsShowBack = Toggle("cards_show_back", false)
+
+    val sidewaysLandscape = Toggle("sideways_landscape", false)
+    val cardPageLandscape = Toggle("card_page_landscape", true)
+
     private val all = listOf(
         homeValueSummary, homeStats, homeRecentlyAdded, homeDecksInProgress, homeMostValuable,
-        searchOwnedFirst, deckManaCurve, deckSectionPrices,
+        searchOwnedFirst, deckManaCurve, deckSectionPrices, cardsShowBack, sidewaysLandscape, cardPageLandscape,
     )
 
     fun init(context: Context) {
