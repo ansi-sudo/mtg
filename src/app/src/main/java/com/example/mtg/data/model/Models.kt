@@ -51,6 +51,8 @@ data class Card(
     val pricesUpdatedAt: Long = 0,
     val sideways: Boolean = false,
 ) {
+    val hasBack: Boolean get() = imageBack != null
+
     val sidewaysBack: Boolean get() = sideways && imageBack == null
 
     val manaValue: Int

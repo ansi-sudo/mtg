@@ -1,5 +1,13 @@
 package com.example.mtg.ui.card
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.mtg.ui.components.collapsedSideways
+import com.example.mtg.ui.components.sidewaysFraction
 import com.example.mtg.ui.components.FaceDownCards
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -121,10 +129,23 @@ fun CardDetailScreen(
     val context = LocalContext.current
     val surface = MaterialTheme.colorScheme.surface
     val scroll = rememberScrollState()
+    val rotation = remember(card.id) { Animatable(0f) }
 
     Box(Modifier.fillMaxSize().background(surface)) {
         Box(Modifier.fillMaxWidth().height(520.dp).graphicsLayer { translationY = -scroll.value.toFloat() }) {
-            CardArt(card, Modifier.fillMaxSize().blur(48.dp))
+            Box(Modifier.fillMaxSize().blur(48.dp)) {
+                CardArt(card, Modifier.fillMaxSize())
+                if (card.hasBack) {
+                    AsyncImage(
+                        model = card.imageBack,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            alpha = (1f - kotlin.math.cos(Math.toRadians(rotation.value.toDouble())).toFloat()) / 2f
+                        },
+                    )
+                }
+            }
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(0f to surface.copy(alpha = 0.15f), 1f to surface)
@@ -142,16 +163,24 @@ fun CardDetailScreen(
         ) {
             Spacer(Modifier.height(64.dp))
             val showsSideways = card.sideways && (card.sidewaysBack || FaceDownCards.byKey[sharedKey] == null)
-            val collapse by animateFloatAsState(if (showsSideways) 1f else 0f, label = "sideways")
+            val collapseAnimated by animateFloatAsState(if (showsSideways) 1f else 0f, label = "sideways")
+            val flipCollapse = remember(card.id) { Animatable(sidewaysFraction(card, 0f)) }
+            val flipLanding = if (rotation.isRunning) kotlin.math.abs(rotation.value - rotation.targetValue) < 25f
+            else kotlin.math.abs(rotation.value - 180f * Math.round(rotation.value / 180f)) < 0.5f
+            val flipTarget = if (flipLanding) sidewaysFraction(card, rotation.targetValue) else 0f
+            LaunchedEffect(flipTarget) {
+                flipCollapse.animateTo(flipTarget, spring(stiffness = Spring.StiffnessMediumLow))
+            }
             FlippableCardImage(
                 card = card,
                 foil = finish != Finish.NonFoil,
                 elevation = 24.dp,
                 flightKey = sharedKey,
+                rotation = rotation,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .fillMaxWidth(if (card.sidewaysBack) 0.92f else 0.74f)
-                    .collapsedSideways { collapse }
+                    .collapsedSideways { if (card.hasBack) flipCollapse.value else collapseAnimated }
                     .sharedCardElement(sharedKey, arrivalTurn = false),
             )
 

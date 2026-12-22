@@ -1,6 +1,16 @@
 package com.example.mtg.ui.components
 
 import com.example.mtg.R
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,12 +86,12 @@ fun CardGrid(
 @Composable
 fun CardGridTile(item: CardGridItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.clickable(onClick = onClick)) {
-        Box {
-            CardImage(
+        Box(Modifier.fillMaxWidth().sharedCardElement(item.key)) {
+            if (item.card.hasBack) FlippingTileImage(item) else CardImage(
                 card = item.card,
                 foil = item.foil,
                 dimmed = item.dimmed,
-                modifier = Modifier.fillMaxWidth().sharedCardElement(item.key),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (item.caption != null || item.count > 0 || item.foil) {
@@ -102,6 +112,29 @@ fun CardGridTile(item: CardGridItem, onClick: () -> Unit, modifier: Modifier = M
 
 fun LazyGridScope.fullWidthItem(key: String? = null, content: @Composable () -> Unit) {
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+@Composable
+private fun BoxScope.FlippingTileImage(item: CardGridItem) {
+    var flipped by rememberSaveable(item.key) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (flipped) 1f else 0f, FlipSpring, label = "tileFlip")
+    val haptics = LocalHapticFeedback.current
+    Box(Modifier.fillMaxWidth().flipTurn({ turn }, shaded = !item.card.sideways)) {
+        if (turn < 0.5f) {
+            CardImage(item.card, Modifier.fillMaxWidth(), foil = item.foil, dimmed = item.dimmed)
+        } else {
+            CardBackImage(item.card, Modifier.fillMaxWidth().graphicsLayer { rotationY = 180f }, foil = item.foil)
+        }
+    }
+    FlipSeal(
+        turn = { turn },
+        flipped = flipped,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            flipped = !flipped
+        },
+        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp),
+    )
 }
 
 @Composable

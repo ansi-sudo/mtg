@@ -158,18 +158,24 @@ fun Modifier.sharedCardElement(key: String, arrivalTurn: Boolean = true): Modifi
             cameraDistance = 16f * density
         }
         .drawWithContent {
-            if (turn <= 90f) {
+            if (turn <= 90f || faceDown == null) {
                 drawContent()
             } else {
-                val corner = CornerRadius(size.width * 0.05f)
-                val sideways = faceDown?.sidewaysBack == true
-                val area = if (sideways) sidewaysBounds(size) else size.toRect()
-                val face = if (sideways) Size(area.height, area.width) else area.size
+                val angle = sidewaysAngle(faceDown, turn)
+                val fraction = (kotlin.math.abs(angle) / 90f).coerceIn(0f, 1f)
+                val long = minOf(size.width, size.height / CARD_ASPECT_RATIO)
+                val short = long * CARD_ASPECT_RATIO
+                val face = Size(
+                    size.width + (short - size.width) * fraction,
+                    size.height + (long - size.height) * fraction,
+                )
+                val origin = Offset((size.width - face.width) / 2, (size.height - face.height) / 2)
+                val corner = CornerRadius(minOf(face.width, face.height) * 0.05f)
                 scale(-1f, 1f) {
-                    clipPath(Path().apply { addRoundRect(RoundRect(area, corner)) }) {
-                        drawRect(Color(0xFF171513))
-                        rotate(if (sideways) 90f else 0f) {
-                            translate((size.width - face.width) / 2, (size.height - face.height) / 2) {
+                    rotate(angle) {
+                        translate(origin.x, origin.y) {
+                            clipPath(Path().apply { addRoundRect(RoundRect(face.toRect(), corner)) }) {
+                                drawRect(Color(0xFF171513))
                                 with(back) { draw(face) }
                             }
                         }

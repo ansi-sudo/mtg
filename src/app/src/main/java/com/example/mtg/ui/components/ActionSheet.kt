@@ -105,7 +105,7 @@ internal fun ActionSwitch(checked: Boolean, thumbIcon: Int, onToggle: () -> Unit
     )
 }
 
-private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
+internal class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = Path()
         val cubics = morph.asCubics(progress)

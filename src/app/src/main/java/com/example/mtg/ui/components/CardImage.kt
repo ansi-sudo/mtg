@@ -2,6 +2,8 @@ package com.example.mtg.ui.components
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
@@ -11,6 +13,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
@@ -61,6 +64,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +94,39 @@ fun Modifier.turnedSideways(active: Boolean): Modifier {
     }
 }
 
+fun Modifier.turnedSideways(angle: () -> Float): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = if (constraints.hasBoundedHeight) constraints.maxHeight else (width / CARD_ASPECT_RATIO).roundToInt()
+    val long = minOf(width, (height / CARD_ASPECT_RATIO).roundToInt())
+    val short = (long * CARD_ASPECT_RATIO).roundToInt()
+    val degrees = angle()
+    val f = (kotlin.math.abs(degrees) / 90f).coerceIn(0f, 1f)
+    val w = lerp(width, short, f)
+    val h = lerp(height, long, f)
+    val placeable = measurable.measure(Constraints.fixed(w, h))
+    layout(width, height) {
+        placeable.placeWithLayer((width - w) / 2, (height - h) / 2) { rotationZ = degrees }
+    }
+}
+
+private fun restAngle(card: Card, index: Int): Float {
+    val front = Math.floorMod(index, 2) == 0
+    return if (front) (if (card.sideways) 90f else 0f) else (if (card.sidewaysBack) 90f else 0f)
+}
+
+fun sidewaysAngle(card: Card, rotation: Float): Float {
+    val index = Math.round(rotation / 180f)
+    val offset = rotation - 180f * index
+    val rest = restAngle(card, index)
+    if (offset >= 0f) return rest
+    val entry = -restAngle(card, index - 1)
+    val t = ((offset + 90f) / 90f).coerceIn(0f, 1f)
+    return entry + (rest - entry) * t * t * (3f - 2f * t)
+}
+
+fun sidewaysFraction(card: Card, rotation: Float): Float =
+    (kotlin.math.abs(sidewaysAngle(card, rotation)) / 90f).coerceIn(0f, 1f)
+
 fun sidewaysBounds(size: Size): Rect {
     val width = minOf(size.width, size.height / CARD_ASPECT_RATIO)
     val height = width * CARD_ASPECT_RATIO
@@ -111,11 +148,13 @@ fun CardImage(
     dimmed: Boolean = false,
     elevation: Dp = 0.dp,
     sheenVisibility: () -> Float = { 1f },
+    sidewaysAngle: (() -> Float)? = null,
+    shade: (DrawScope.() -> Unit)? = null,
 ) {
     Box(
         modifier
             .aspectRatio(CARD_ASPECT_RATIO)
-            .turnedSideways(card.sideways)
+            .let { if (sidewaysAngle != null) it.turnedSideways(sidewaysAngle) else it.turnedSideways(card.sideways) }
             .shadow(elevation, CardShape, clip = false)
             .clip(CardShape)
     ) {
@@ -131,6 +170,7 @@ fun CardImage(
         }
         if (dimmed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
         if (foil) FoilSheen(Modifier.fillMaxSize(), sheenVisibility)
+        if (shade != null) Box(Modifier.fillMaxSize().drawBehind(shade))
     }
 }
 
@@ -228,11 +268,13 @@ fun CardBackImage(
     foil: Boolean = false,
     elevation: Dp = 0.dp,
     sheenVisibility: () -> Float = { 1f },
+    sidewaysAngle: (() -> Float)? = null,
+    shade: (DrawScope.() -> Unit)? = null,
 ) {
     Box(
         modifier
             .aspectRatio(CARD_ASPECT_RATIO)
-            .turnedSideways(card.sidewaysBack)
+            .let { if (sidewaysAngle != null) it.turnedSideways(sidewaysAngle) else it.turnedSideways(card.sidewaysBack) }
             .shadow(elevation, CardShape, clip = false)
             .clip(CardShape)
     ) {
@@ -246,6 +288,7 @@ fun CardBackImage(
             )
         }
         if (foil && card.imageBack != null) FoilSheen(Modifier.fillMaxSize(), sheenVisibility)
+        if (shade != null) Box(Modifier.fillMaxSize().drawBehind(shade))
     }
 }
 
@@ -275,8 +318,8 @@ fun FlippableCardImage(
     foil: Boolean = false,
     elevation: Dp = 0.dp,
     flightKey: String? = null,
+    rotation: Animatable<Float, AnimationVector1D> = remember(card.id) { Animatable(0f) },
 ) {
-    val rotation = remember(card.id) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(1) }
@@ -347,16 +390,28 @@ fun FlippableCardImage(
                 rotationZ = -1.5f * kotlin.math.sin(Math.toRadians(r.toDouble())).toFloat()
                 cameraDistance = 16f * density
             }
-            .drawWithContent {
-                drawContent()
-                val r = rotation.value
-                val sin = kotlin.math.sin(Math.toRadians(r.toDouble())).toFloat()
-                val edge = kotlin.math.abs(sin)
-                if (edge > 0.01f) {
-                    val faceDown = ((r % 360f) + 360f) % 360f in 90f..270f
-                    val sideways = if (faceDown) card.sidewaysBack else card.sideways
-                    val area = if (sideways) sidewaysBounds(size) else Rect(Offset.Zero, size)
-                    val corner = androidx.compose.ui.geometry.CornerRadius(area.minDimension * 0.05f)
+    ) {
+        val turned = ((rotation.value % 360f) + 360f) % 360f
+        val shade: DrawScope.(Boolean) -> Unit = { mirrored -> drawFlipShade(rotation.value, foil, mirrored) }
+        val turn = { sidewaysAngle(card, rotation.value) }
+        val sheen = {
+            val edge = kotlin.math.abs(kotlin.math.sin(Math.toRadians(rotation.value.toDouble()))).toFloat()
+            (1f - edge * 8f).coerceIn(0f, 1f)
+        }
+        if (turned in 90f..270f) {
+            CardBackImage(card, Modifier.graphicsLayer { rotationY = 180f }, foil = foil, elevation = elevation, sheenVisibility = sheen, sidewaysAngle = turn, shade = { shade(true) })
+        } else {
+            CardImage(card, foil = foil, elevation = elevation, sheenVisibility = sheen, sidewaysAngle = turn, shade = { shade(false) })
+        }
+    }
+}
+
+private fun DrawScope.drawFlipShade(r: Float, foil: Boolean, mirrored: Boolean) {
+    val edge = kotlin.math.abs(kotlin.math.sin(Math.toRadians(r.toDouble()))).toFloat()
+    if (edge <= 0.01f) return
+    val area = Rect(Offset.Zero, size)
+    val corner = androidx.compose.ui.geometry.CornerRadius(area.minDimension * 0.05f)
+    withTransform({ if (mirrored) scale(-1f, 1f, center) }) {
                     drawRoundRect(
                         Color.Black.copy(alpha = 0.45f * edge * edge),
                         topLeft = area.topLeft,
@@ -412,19 +467,6 @@ fun FlippableCardImage(
                             blendMode = BlendMode.Screen,
                         )
                     }
-                }
-            }
-    ) {
-        val turned = ((rotation.value % 360f) + 360f) % 360f
-        val sheen = {
-            val edge = kotlin.math.abs(kotlin.math.sin(Math.toRadians(rotation.value.toDouble()))).toFloat()
-            (1f - edge * 8f).coerceIn(0f, 1f)
-        }
-        if (turned in 90f..270f) {
-            CardBackImage(card, Modifier.graphicsLayer { rotationY = 180f }, foil = foil, elevation = elevation, sheenVisibility = sheen)
-        } else {
-            CardImage(card, foil = foil, elevation = elevation, sheenVisibility = sheen)
-        }
     }
 }
 

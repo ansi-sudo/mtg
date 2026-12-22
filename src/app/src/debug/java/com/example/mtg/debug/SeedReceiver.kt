@@ -145,6 +145,7 @@ class SeedReceiver : BroadcastReceiver() {
                     Entry("Force of Will", foil = true), Entry("Thoughtseize", 2), Entry("Fatal Push", 3),
                     Entry("Delver of Secrets", 4), Entry("Brutal Cathar", 2), Entry("Valki, God of Lies"),
                     Entry("Sacred Foundry", 2), Entry("Inspiring Vantage", 2),
+                    Entry("Invasion of Zendikar"),
                 ),
             ),
             Place(
