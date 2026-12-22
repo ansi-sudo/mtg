@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -63,6 +64,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -> Unit) {
@@ -78,6 +83,8 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
 
         val zoom = remember { Animatable(1f) }
         var pan by remember { mutableStateOf(Offset.Zero) }
+        val rotation = remember { Animatable(0f) }
+        var multiTouch by remember { mutableStateOf(false) }
         val dismissY = remember { Animatable(0f) }
         var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
         var chrome by remember { mutableStateOf(true) }
@@ -97,11 +104,14 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        multiTouch = false
                         do {
                             val e = awaitPointerEvent(PointerEventPass.Final)
+                            if (e.changes.count { it.pressed } > 1) multiTouch = true
                         } while (e.changes.any { it.pressed })
+                        scope.launch { rotation.animateTo(nearestQuarterTurn(rotation.value), spatial) }
                         if (zoom.value <= 1.01f) {
-                            if (abs(dismissY.value) > this.size.height * 0.15f) close()
+                            if (!multiTouch && abs(dismissY.value) > this.size.height * 0.15f) close()
                             else scope.launch { dismissY.animateTo(0f, spatial) }
                         }
                     }
@@ -124,7 +134,8 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
                     )
                 }
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, panChange, zoomChange, _ ->
+                    detectTransformGestures { _, panChange, zoomChange, rotationChange ->
+                        if (rotationChange != 0f) scope.launch { rotation.snapTo(rotation.value + rotationChange) }
                         val z = (zoom.value * zoomChange).coerceIn(1f, 5f)
                         scope.launch { zoom.snapTo(z) }
                         if (z > 1.01f) {
@@ -136,7 +147,7 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
                             )
                         } else {
                             pan = Offset.Zero
-                            scope.launch { dismissY.snapTo(dismissY.value + panChange.y) }
+                            if (!multiTouch) scope.launch { dismissY.snapTo(dismissY.value + panChange.y) }
                         }
                     }
                 },
@@ -148,8 +159,10 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
                         .padding(horizontal = 16.dp, vertical = 72.dp)
                         .graphicsLayer {
                             val grow = 0.92f + 0.08f * appear.value
-                            scaleX = zoom.value * grow
-                            scaleY = zoom.value * grow
+                            val scale = zoom.value * grow * rotatedFit(this.size, rotation.value)
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotation.value
                             translationX = pan.x
                             translationY = pan.y + dismissY.value
                         },
@@ -197,6 +210,21 @@ fun ArtViewer(imageUrl: String, title: String, subtitle: String, onDismiss: () -
             }
         }
     }
+}
+
+private fun nearestQuarterTurn(degrees: Float): Float = (degrees / 90f).roundToInt() * 90f
+
+private fun rotatedFit(area: Size, degrees: Float): Float {
+    val width = min(area.width, area.height / CARD_ASPECT_RATIO)
+    val height = width * CARD_ASPECT_RATIO
+    if (width <= 0f) return 1f
+    val radians = Math.toRadians(degrees.toDouble())
+    val cosine = abs(cos(radians)).toFloat()
+    val sine = abs(sin(radians)).toFloat()
+    return min(
+        area.width / (width * cosine + height * sine),
+        area.height / (width * sine + height * cosine),
+    )
 }
 
 internal fun Modifier.quarterTurnClockwise(): Modifier = layout { measurable, constraints ->
