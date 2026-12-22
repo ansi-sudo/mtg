@@ -322,11 +322,17 @@ private fun DeckListItem(summary: DeckSummary, shape: RoundedCornerShape, modifi
     }
 }
 
-internal fun fanCards(summary: DeckSummary): List<Card> =
-    summary.deck.cards.map { it.card }
-        .filter { it.id != summary.deck.cover?.id }
+internal fun fanCards(summary: DeckSummary, fillIn: Boolean = true): List<Card?> {
+    val deck = summary.deck
+    val picked = listOf(deck.fanLeft, deck.fanRight)
+    if (!fillIn) return picked
+    val taken = setOfNotNull(deck.cover?.id, deck.commander?.id, deck.fanLeft?.id, deck.fanRight?.id)
+    val auto = deck.cards.map { it.card }
+        .filter { it.id !in taken }
         .sortedWith(compareByDescending<Card> { it.id in summary.missingCardIds }.thenByDescending { it.price(Finish.NonFoil) ?: 0.0 })
-        .take(2)
+        .iterator()
+    return picked.map { it ?: if (auto.hasNext()) auto.next() else null }
+}
 
 @Composable
 internal fun DeckCover(summary: DeckSummary, modifier: Modifier = Modifier, elevation: Dp = 0.dp) {
@@ -728,7 +734,7 @@ private fun DecksPreview() {
 
 
 @Composable
-private fun SegmentLabel(title: String, count: Int, selected: Boolean) {
+internal fun SegmentLabel(title: String, count: Int, selected: Boolean) {
     val c = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

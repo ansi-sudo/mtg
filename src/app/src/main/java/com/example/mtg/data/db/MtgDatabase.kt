@@ -73,6 +73,8 @@ data class DeckEntity(
     val coverCardId: String?,
     val createdAt: Long,
     val commanderCardId: String? = null,
+    val fanLeftCardId: String? = null,
+    val fanRightCardId: String? = null,
 )
 
 @Entity(tableName = "deck_cards", primaryKeys = ["deckId", "cardId"], indices = [Index("cardId")])
@@ -94,7 +96,7 @@ data class ValueSnapshotEntity(
 interface MtgDao {
     @Query("SELECT * FROM cards") suspend fun cards(): List<CardEntity>
     @Upsert suspend fun upsertCards(cards: List<CardEntity>)
-    @Query("DELETE FROM cards WHERE id NOT IN (SELECT cardId FROM copies) AND id NOT IN (SELECT cardId FROM deck_cards) AND id NOT IN (SELECT coverCardId FROM decks WHERE coverCardId IS NOT NULL) AND id NOT IN (SELECT commanderCardId FROM decks WHERE commanderCardId IS NOT NULL)")
+    @Query("DELETE FROM cards WHERE id NOT IN (SELECT cardId FROM copies) AND id NOT IN (SELECT cardId FROM deck_cards) AND id NOT IN (SELECT coverCardId FROM decks WHERE coverCardId IS NOT NULL) AND id NOT IN (SELECT commanderCardId FROM decks WHERE commanderCardId IS NOT NULL) AND id NOT IN (SELECT fanLeftCardId FROM decks WHERE fanLeftCardId IS NOT NULL) AND id NOT IN (SELECT fanRightCardId FROM decks WHERE fanRightCardId IS NOT NULL)")
     suspend fun deleteUnusedCards()
 
     @Query("SELECT * FROM copies") suspend fun copies(): List<CopyEntity>
@@ -124,7 +126,7 @@ interface MtgDao {
         CardEntity::class, CopyEntity::class, ContainerEntity::class,
         DeckEntity::class, DeckCardEntity::class, ValueSnapshotEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class MtgDatabase : RoomDatabase() {
@@ -132,7 +134,7 @@ abstract class MtgDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): MtgDatabase =
-            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
 }
 
@@ -209,5 +211,12 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE cards ADD COLUMN sideways INTEGER NOT NULL DEFAULT 0")
         db.execSQL("UPDATE cards SET pricesUpdatedAt = 0")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE decks ADD COLUMN fanLeftCardId TEXT")
+        db.execSQL("ALTER TABLE decks ADD COLUMN fanRightCardId TEXT")
     }
 }

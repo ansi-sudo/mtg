@@ -34,6 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -66,6 +69,24 @@ internal fun ActionSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp), content = content)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal class SheetHandOff(val state: SheetState, private val hide: (() -> Unit) -> Unit) {
+    fun then(action: () -> Unit): () -> Unit = { hide(action) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberSheetHandOff(onDismiss: () -> Unit): SheetHandOff {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val dismiss by rememberUpdatedState(onDismiss)
+    return remember(state) {
+        SheetHandOff(state) { action ->
+            if (state.isVisible) scope.launch { state.hide() }.invokeOnCompletion { dismiss(); action() }
+        }
     }
 }
 

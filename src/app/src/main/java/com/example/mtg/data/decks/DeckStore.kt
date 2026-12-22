@@ -26,7 +26,14 @@ object DeckStore {
         val createdAt: Long,
         val cards: List<Pair<String, Int>>,
         val commanderId: String? = null,
-    )
+        val fanLeftId: String? = null,
+        val fanRightId: String? = null,
+    ) {
+        fun withoutCard(cardId: String) = copy(
+            coverId = coverId.takeUnless { it == cardId },
+            commanderId = commanderId.takeUnless { it == cardId },
+        )
+    }
 
     private val records = mutableStateListOf<Record>()
 
@@ -71,7 +78,10 @@ object DeckStore {
             existing >= 0 -> record.cards.toMutableList().apply { this[existing] = card.id to quantity }
             else -> record.cards + (card.id to quantity)
         }
-        update(deckId) { it.copy(cards = cards, commanderId = it.commanderId.takeUnless { id -> quantity <= 0 && id == card.id }) }
+        update(deckId) {
+            val changed = it.copy(cards = cards)
+            if (quantity <= 0) changed.withoutCard(card.id).copy(coverId = it.coverId) else changed
+        }
         AppData.write {
             if (quantity <= 0) {
                 deleteDeckCard(deckId, card.id)
@@ -107,6 +117,11 @@ object DeckStore {
         update(deckId) { it.copy(coverId = card.id) }
     }
 
+    fun setHeader(deckId: String, left: Card?, cover: Card?, right: Card?) {
+        listOfNotNull(left, cover, right).forEach(CardCache::keep)
+        update(deckId) { it.copy(fanLeftId = left?.id, coverId = cover?.id, fanRightId = right?.id) }
+    }
+
     fun moveCard(fromId: String, toId: String, card: Card, copies: Int): Int {
         val moved = addCards(toId, listOf(card to copies))
         if (moved > 0) setQuantity(fromId, card, quantityIn(fromId, card.id) - moved)
@@ -126,13 +141,7 @@ object DeckStore {
             wasCover = record.coverId == card.id,
         )
         CardCache.keep(card)
-        update(deckId) {
-            it.copy(
-                cards = it.cards.filterNot { (id, _) -> id == card.id },
-                coverId = it.coverId.takeUnless { removal.wasCover },
-                commanderId = it.commanderId.takeUnless { removal.wasCommander },
-            )
-        }
+        update(deckId) { it.copy(cards = it.cards.filterNot { (id, _) -> id == card.id }).withoutCard(card.id) }
         AppData.write { deleteDeckCard(deckId, card.id) }
         return removal
     }
@@ -188,6 +197,8 @@ object DeckStore {
                 createdAt = d.createdAt,
                 cards = byDeck[d.id].orEmpty().sortedBy { it.position }.map { it.cardId to it.quantity },
                 commanderId = d.commanderCardId,
+                fanLeftId = d.fanLeftCardId,
+                fanRightId = d.fanRightCardId,
             )
         }
     }
@@ -201,7 +212,7 @@ object DeckStore {
     }
 
     private fun saveDeck(r: Record) = AppData.write {
-        upsertDeck(DeckEntity(r.id, r.name, r.format.name, r.status?.name, r.coverId, r.createdAt, r.commanderId))
+        upsertDeck(DeckEntity(r.id, r.name, r.format.name, r.status?.name, r.coverId, r.createdAt, r.commanderId, r.fanLeftId, r.fanRightId))
     }
 
     private fun newId() = "deck-" + UUID.randomUUID()
@@ -209,16 +220,21 @@ object DeckStore {
     private fun Record.toDeck(): Deck {
         val deckCards = cards.mapNotNull { (cardId, qty) -> CardCache.get(cardId)?.let { DeckCard(it, qty) } }
         val commander = commanderId?.let(CardCache::get)
+        val fanLeft = fanLeftId?.let(CardCache::get)
+        val fanRight = fanRightId?.let(CardCache::get)
+        val fanIds = setOfNotNull(fanLeft?.id, fanRight?.id)
         val identity = (commander?.colorIdentity ?: deckCards.flatMap { it.card.colorIdentity }).toSet()
         return Deck(
             id = id,
             name = name,
             format = format,
-            cover = coverId?.let(CardCache::get) ?: commander ?: deckCards.firstOrNull()?.card,
+            cover = coverId?.let(CardCache::get) ?: commander ?: deckCards.firstOrNull { it.card.id !in fanIds }?.card,
             colors = MtgColor.entries.filter { it in identity },
             cards = deckCards,
             status = status,
             commander = commander,
+            fanLeft = fanLeft,
+            fanRight = fanRight,
         )
     }
 }

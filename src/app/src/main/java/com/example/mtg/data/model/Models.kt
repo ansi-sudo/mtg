@@ -125,6 +125,8 @@ data class Deck(
     val cards: List<DeckCard>,
     val status: DeckStatus? = null,
     val commander: Card? = null,
+    val fanLeft: Card? = null,
+    val fanRight: Card? = null,
 )
 
 enum class DeckStatus(val label: String) {

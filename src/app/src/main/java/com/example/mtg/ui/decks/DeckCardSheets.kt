@@ -1,5 +1,6 @@
 package com.example.mtg.ui.decks
 
+import com.example.mtg.ui.components.rememberSheetHandOff
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -65,7 +67,7 @@ private fun groupShape(index: Int, count: Int): RoundedCornerShape {
 
 private fun ownedLine(owned: Int): String = if (owned == 0) "You don't own it" else "You own $owned"
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun DeckCardSheet(
     deck: Deck,
@@ -73,6 +75,7 @@ internal fun DeckCardSheet(
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onMove: () -> Unit,
+    onPickHeader: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -85,7 +88,8 @@ internal fun DeckCardSheet(
     val canLead = deck.format == DeckFormat.Commander && card.canBeCommander()
     val otherDecks = DeckStore.decks.any { it.id != deck.id }
 
-    ActionSheet(onDismiss) {
+    val handOff = rememberSheetHandOff(onDismiss)
+    ActionSheet(onDismiss, handOff.state) {
         ActionSheetHeader(
             card.name,
             listOfNotNull(ownedLine(owned), price?.let { "${formatPrice(it)} each" }).joinToString(" · "),
@@ -105,15 +109,16 @@ internal fun DeckCardSheet(
                         color = c.onSurfaceVariant,
                     )
                 }
-                Stepper(quantity, onChange = { DeckStore.setQuantity(deck.id, card, it.coerceIn(1, max)) }, min = 1, max = max, onDelete = onRemove)
+                Stepper(quantity, onChange = { DeckStore.setQuantity(deck.id, card, it.coerceIn(1, max)) }, min = 1, max = max, onDelete = handOff.then(onRemove))
             }
         }
         Spacer(Modifier.height(12.dp))
 
-        val rows = 2 + (if (canLead) 1 else 0) + (if (otherDecks) 1 else 0)
+        val commanderDeck = deck.format == DeckFormat.Commander
+        val rows = 2 + (if (!commanderDeck || canLead) 1 else 0) + (if (otherDecks) 1 else 0)
         var i = 0
-        ActionSheetRow(i++, rows, "Open card", "Prices, printings and your copies", R.drawable.ic_open_in_full, MaterialShapes.Cookie9Sided, onOpen, trailing = { ActionChevron() })
-        ActionSheetRow(
+        ActionSheetRow(i++, rows, "Open card", "Prices, printings and your copies", R.drawable.ic_open_in_full, MaterialShapes.Cookie9Sided, handOff.then(onOpen), trailing = { ActionChevron() })
+        if (!commanderDeck) ActionSheetRow(
             i++, rows, "Use as cover", if (isCover) "This is the deck's cover" else "Show its art on the deck",
             R.drawable.ic_image, MaterialShapes.Clover4Leaf, { DeckStore.setCover(deck.id, card) }, selected = isCover,
         )
@@ -122,12 +127,16 @@ internal fun DeckCardSheet(
             R.drawable.ic_crown, MaterialShapes.Gem, { DeckStore.setCommander(deck.id, if (isCommander) null else card) },
             selected = isCommander,
         )
+        ActionSheetRow(
+            i++, rows, "Header cards", if (deck.fanLeft == null && deck.fanRight == null) "Chosen for you" else "Picked by you",
+            R.drawable.ic_image, MaterialShapes.Cookie7Sided, handOff.then(onPickHeader), trailing = { ActionChevron() },
+        )
         if (otherDecks) ActionSheetRow(
-            i++, rows, "Move to another deck", null, R.drawable.ic_swap_horiz, MaterialShapes.Pill, onMove,
+            i++, rows, "Move to another deck", null, R.drawable.ic_swap_horiz, MaterialShapes.Pill, handOff.then(onMove),
             trailing = { ActionChevron() },
         )
         Spacer(Modifier.height(12.dp))
-        ActionSheetRow(0, 1, "Remove from deck", null, R.drawable.ic_delete, MaterialShapes.Cookie4Sided, onRemove, danger = true)
+        ActionSheetRow(0, 1, "Remove from deck", null, R.drawable.ic_delete, MaterialShapes.Cookie4Sided, handOff.then(onRemove), danger = true)
     }
 }
 

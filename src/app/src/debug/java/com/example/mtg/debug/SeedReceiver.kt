@@ -90,6 +90,7 @@ class SeedReceiver : BroadcastReceiver() {
                     DeckStore.setQuantity(deck.id, card, quantity)
                 }
             }
+            sample.commander?.let(::card)?.let { DeckStore.setCommander(deck.id, it) }
         }
 
         val today = CollectionStore.today()
@@ -117,6 +118,7 @@ class SeedReceiver : BroadcastReceiver() {
         val status: DeckStatus,
         val tags: List<String>,
         val cards: List<Pair<String, Int>>,
+        val commander: String? = null,
     )
 
     private companion object {
@@ -204,6 +206,27 @@ class SeedReceiver : BroadcastReceiver() {
                     "Llanowar Elves" to 4, "Elvish Mystic" to 4, "Steel Leaf Champion" to 4, "Old-Growth Troll" to 4,
                     "Nissa, Who Shakes the World" to 4, "Giant Growth" to 4, "Grizzly Bears" to 4, "Forest" to 20,
                 ),
+            ),
+            SampleDeck(
+                "Krenko's Goblins", DeckFormat.Commander, DeckStatus.Built, listOf("Tokens", "Tribal"),
+                listOf(
+                    "Krenko, Mob Boss", "Goblin Chieftain", "Goblin King", "Goblin Warchief", "Goblin Matron",
+                    "Goblin Recruiter", "Skirk Prospector", "Goblin Lackey", "Mogg War Marshal", "Goblin Instigator",
+                    "Beetleback Chief", "Siege-Gang Commander", "Goblin Rabblemaster", "Legion Loyalist", "Goblin Ringleader",
+                    "Conspicuous Snoop", "Krenko, Tin Street Kingpin", "Goblin Trashmaster", "Goblin Sharpshooter",
+                    "Purphoros, God of the Forge", "Goblin Piledriver", "Muxus, Goblin Grandee", "Battle Cry Goblin",
+                    "Foundry Street Denizen", "Weaselback Redcap", "Mogg Fanatic", "Goblin Wardriver", "Goblin Motivator",
+                    "Goblin Guide", "Goblin Chainwhirler", "Pashalik Mons", "Ib Halfheart, Goblin Tactician",
+                    "Hordeling Outburst", "Empty the Warrens", "Krenko's Command", "Dragon Fodder", "Lightning Bolt",
+                    "Chaos Warp", "Blasphemous Act", "Vandalblast", "Abrade", "Faithless Looting", "Light Up the Stage",
+                    "Reckless Impulse", "Jeska's Will", "Wheel of Misfortune", "Shock", "Goblin Bombardment",
+                    "Impact Tremors", "Shared Animosity", "Outpost Siege", "Valakut Exploration", "Skullclamp",
+                    "Coat of Arms", "Door of Destinies", "Throne of the God-Pharaoh", "Swiftfoot Boots", "Lightning Greaves",
+                    "Sol Ring", "Arcane Signet", "Mind Stone", "Fellwar Stone", "Ruby Medallion", "Fire Diamond",
+                    "Thought Vessel", "Wayfarer's Bauble", "Commander's Sphere", "Command Tower", "Castle Embereth",
+                    "War Room", "Rogue's Passage", "Myriad Landscape", "Temple of the False God",
+                ).map { it to 1 } + ("Mountain" to 26),
+                commander = "Krenko, Mob Boss",
             ),
         )
     }

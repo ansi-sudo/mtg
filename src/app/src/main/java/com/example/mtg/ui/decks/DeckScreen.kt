@@ -1,4 +1,5 @@
 package com.example.mtg.ui.decks
+import com.example.mtg.ui.components.rememberSheetHandOff
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
@@ -210,6 +211,7 @@ fun DeckScreen(
     var renaming by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var pickingCommander by remember { mutableStateOf(false) }
+    var pickingHeader by remember { mutableStateOf(false) }
     var editingCardId by remember { mutableStateOf<String?>(null) }
     var movingCardId by remember { mutableStateOf<String?>(null) }
     var addingCards by remember { mutableStateOf(false) }
@@ -351,12 +353,14 @@ fun DeckScreen(
             onAddCards = { menuOpen = false; addingCards = true },
             onScanCards = { menuOpen = false; onScanCards() },
             onPickCommander = { menuOpen = false; pickingCommander = true },
+            onPickHeader = { menuOpen = false; pickingHeader = true },
             onDelete = { menuOpen = false; confirmingDelete = true },
         )
     }
 
     if (editingTags) TagEditorSheet(deck, onDismiss = { editingTags = false })
     if (pickingCommander) CommanderPickerSheet(deck, onDismiss = { pickingCommander = false })
+    if (pickingHeader) HeaderCardsSheet(summary, onDismiss = { pickingHeader = false })
     if (addingCards) AddCardsSheet(deck, onDismiss = { addingCards = false })
     editingCardId?.let { id -> deck.cards.firstOrNull { it.card.id == id } }?.let { dc ->
         DeckCardSheet(
@@ -365,6 +369,7 @@ fun DeckScreen(
             onDismiss = { editingCardId = null },
             onOpen = { editingCardId = null; onCardClick(dc.card, "deck-${deck.id}-${dc.card.id}") },
             onMove = { editingCardId = null; movingCardId = dc.card.id },
+            onPickHeader = { editingCardId = null; pickingHeader = true },
             onRemove = {
                 editingCardId = null
                 DeckStore.removeCard(deck.id, dc.card)?.let { removal ->
@@ -447,6 +452,7 @@ private fun DeckHero(summary: DeckSummary) {
         ) {
             Box(Modifier.fillMaxWidth().height(if (commander != null) 224.dp else 196.dp), contentAlignment = Alignment.TopCenter) {
                 fan.forEachIndexed { i, card ->
+                    if (card == null) return@forEachIndexed
                     val side = if (i == 0) -1f else 1f
                     CardImage(
                         card,
@@ -972,7 +978,7 @@ private fun EmptyDeck(onAdd: () -> Unit, onScan: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun DeckActionsSheet(
     summary: DeckSummary,
@@ -985,19 +991,21 @@ private fun DeckActionsSheet(
     onAddCards: () -> Unit,
     onScanCards: () -> Unit,
     onPickCommander: () -> Unit,
+    onPickHeader: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val deck = summary.deck
     val tags = DeckTags.of(deck.id)
     val kind = summary.kind
-    ActionSheet(onDismiss) {
+    val handOff = rememberSheetHandOff(onDismiss)
+    ActionSheet(onDismiss, handOff.state) {
         ActionSheetHeader(deck.name, "${deck.format.label} · ${cardCount(summary.total)}") { m ->
             DeckCover(summary, m, elevation = 6.dp)
         }
-        ActionSheetRow(0, 5, "Rename", null, R.drawable.ic_edit, MaterialShapes.Cookie9Sided, onRename, trailing = { ActionChevron() })
+        ActionSheetRow(0, 5, "Rename", null, R.drawable.ic_edit, MaterialShapes.Cookie9Sided, handOff.then(onRename), trailing = { ActionChevron() })
         ActionSheetRow(
             1, 5, "Tags", if (tags.isEmpty()) "None yet" else tags.joinToString(" · "), R.drawable.ic_label,
-            MaterialShapes.Clover4Leaf, onEditTags, trailing = { ActionChevron() },
+            MaterialShapes.Clover4Leaf, handOff.then(onEditTags), trailing = { ActionChevron() },
         )
         val next = DeckStatus.entries[(kind.ordinal + 1) % DeckStatus.entries.size]
         ActionSheetRow(
@@ -1011,25 +1019,29 @@ private fun DeckActionsSheet(
             MaterialShapes.Sunny, { onSetStatus(next) },
             trailing = { DeckTypeButtons(kind, onSetStatus) },
         )
-        ActionSheetRow(3, 5, "Share", null, R.drawable.ic_share, MaterialShapes.Pill, onShare)
-        ActionSheetRow(4, 5, "Duplicate", null, R.drawable.ic_content_copy, MaterialShapes.Cookie6Sided, onDuplicate)
+        ActionSheetRow(3, 5, "Share", null, R.drawable.ic_share, MaterialShapes.Pill, handOff.then(onShare))
+        ActionSheetRow(4, 5, "Duplicate", null, R.drawable.ic_content_copy, MaterialShapes.Cookie6Sided, handOff.then(onDuplicate))
         Spacer(Modifier.height(12.dp))
         val commanderFormat = deck.format == DeckFormat.Commander
-        val addCount = if (commanderFormat) 3 else 2
+        val addCount = if (commanderFormat) 4 else 3
         ActionSheetRow(
             0, addCount, "Add cards", "Search for cards to put in", R.drawable.ic_add,
-            MaterialShapes.Clover8Leaf, onAddCards, trailing = { ActionChevron() },
+            MaterialShapes.Clover8Leaf, handOff.then(onAddCards), trailing = { ActionChevron() },
         )
         ActionSheetRow(
             1, addCount, "Scan cards", "Add cards to this deck by scanning them", R.drawable.ic_document_scanner,
-            MaterialShapes.Square, onScanCards, trailing = { ActionChevron() },
+            MaterialShapes.Square, handOff.then(onScanCards), trailing = { ActionChevron() },
+        )
+        ActionSheetRow(
+            2, addCount, "Header cards", headerSummary(deck), R.drawable.ic_image,
+            MaterialShapes.Cookie7Sided, handOff.then(onPickHeader), trailing = { ActionChevron() },
         )
         if (commanderFormat) ActionSheetRow(
-            2, addCount, "Commander", deck.commander?.name ?: "Not chosen yet", R.drawable.ic_crown,
-            MaterialShapes.Gem, onPickCommander, trailing = { ActionChevron() },
+            3, addCount, "Commander", deck.commander?.name ?: "Not chosen yet", R.drawable.ic_crown,
+            MaterialShapes.Gem, handOff.then(onPickCommander), trailing = { ActionChevron() },
         )
         Spacer(Modifier.height(12.dp))
-        ActionSheetRow(0, 1, "Delete deck", null, R.drawable.ic_delete, MaterialShapes.Cookie4Sided, onDelete, danger = true)
+        ActionSheetRow(0, 1, "Delete deck", null, R.drawable.ic_delete, MaterialShapes.Cookie4Sided, handOff.then(onDelete), danger = true)
     }
 }
 
@@ -1134,9 +1146,12 @@ private fun DeckPreview() {
 
 internal fun Card.canBeCommander() = "Legendary" in typeLine && "Creature" in typeLine
 
-private fun commanderOf(deck: Deck): Card? {
+internal fun commanderOf(deck: Deck): Card? {
     if (deck.format != DeckFormat.Commander) return null
     return deck.commander
         ?: deck.cover?.takeIf { it.canBeCommander() }
         ?: deck.cards.firstOrNull { it.card.canBeCommander() }?.card
 }
+
+private fun headerSummary(deck: Deck): String =
+    if (deck.fanLeft == null && deck.fanRight == null) "Chosen for you" else "Picked by you"
