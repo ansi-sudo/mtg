@@ -102,6 +102,59 @@ object DeckStore {
         return added
     }
 
+    fun setCover(deckId: String, card: Card) {
+        CardCache.keep(card)
+        update(deckId) { it.copy(coverId = card.id) }
+    }
+
+    fun moveCard(fromId: String, toId: String, card: Card, copies: Int): Int {
+        val moved = addCards(toId, listOf(card to copies))
+        if (moved > 0) setQuantity(fromId, card, quantityIn(fromId, card.id) - moved)
+        return moved
+    }
+
+    fun removeCard(deckId: String, card: Card): DeckCardRemoval? {
+        val record = records.firstOrNull { it.id == deckId } ?: return null
+        val position = record.cards.indexOfFirst { it.first == card.id }
+        if (position < 0) return null
+        val removal = DeckCardRemoval(
+            deckId = deckId,
+            card = card,
+            quantity = record.cards[position].second,
+            position = position,
+            wasCommander = record.commanderId == card.id,
+            wasCover = record.coverId == card.id,
+        )
+        CardCache.keep(card)
+        update(deckId) {
+            it.copy(
+                cards = it.cards.filterNot { (id, _) -> id == card.id },
+                coverId = it.coverId.takeUnless { removal.wasCover },
+                commanderId = it.commanderId.takeUnless { removal.wasCommander },
+            )
+        }
+        AppData.write { deleteDeckCard(deckId, card.id) }
+        return removal
+    }
+
+    fun undo(removal: DeckCardRemoval) {
+        val record = records.firstOrNull { it.id == removal.deckId } ?: return
+        if (record.cards.any { it.first == removal.card.id }) return
+        val cards = record.cards.toMutableList().apply {
+            add(removal.position.coerceAtMost(size), removal.card.id to removal.quantity)
+        }
+        update(removal.deckId) {
+            it.copy(
+                cards = cards,
+                commanderId = if (removal.wasCommander) removal.card.id else it.commanderId,
+                coverId = if (removal.wasCover) removal.card.id else it.coverId,
+            )
+        }
+        AppData.write {
+            upsertDeckCards(cards.mapIndexed { i, (cardId, qty) -> DeckCardEntity(removal.deckId, cardId, qty, i) })
+        }
+    }
+
     fun duplicate(id: String): Deck {
         val original = records.first { it.id == id }
         val copy = original.copy(id = newId(), name = "${original.name} (copy)", createdAt = System.currentTimeMillis())
@@ -169,3 +222,12 @@ object DeckStore {
         )
     }
 }
+
+data class DeckCardRemoval(
+    val deckId: String,
+    val card: Card,
+    val quantity: Int,
+    val position: Int,
+    val wasCommander: Boolean,
+    val wasCover: Boolean,
+)

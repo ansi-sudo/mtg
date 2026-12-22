@@ -1,5 +1,6 @@
 package com.example.mtg.scanner
 
+import com.example.mtg.ui.components.LessButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
@@ -122,55 +123,6 @@ private fun CopyStepper(quantity: Int, removesCard: Boolean, onChange: (Int) -> 
         Text("$quantity", style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(40.dp), textAlign = TextAlign.Center)
         FilledTonalIconButton(onClick = { onChange(quantity + 1) }) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = "More")
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun LessButton(removes: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val motion = MaterialTheme.motionScheme
-    val container by animateColorAsState(
-        if (removes) c.errorContainer else c.secondaryContainer,
-        motion.defaultEffectsSpec(),
-        label = "container",
-    )
-    val content by animateColorAsState(
-        if (removes) c.onErrorContainer else c.onSecondaryContainer,
-        motion.defaultEffectsSpec(),
-        label = "content",
-    )
-    val corner by animateDpAsState(if (removes) 12.dp else 20.dp, motion.defaultSpatialSpec(), label = "corner")
-    val wiggle = remember { Animatable(0f) }
-    var removedBefore by remember { mutableStateOf(removes) }
-    LaunchedEffect(removes) {
-        val appeared = removes && !removedBefore
-        removedBefore = removes
-        if (appeared) {
-            for (angle in listOf(-18f, 14f, -9f, 5f, 0f)) wiggle.animateTo(angle, tween(70))
-        } else {
-            wiggle.snapTo(0f)
-        }
-    }
-    FilledTonalIconButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container, contentColor = content),
-    ) {
-        AnimatedContent(
-            targetState = removes,
-            transitionSpec = {
-                (scaleIn(motion.defaultSpatialSpec()) + fadeIn()) togetherWith (scaleOut() + fadeOut())
-            },
-            label = "less",
-        ) { bin ->
-            Icon(
-                painterResource(if (bin) R.drawable.ic_delete else R.drawable.ic_remove),
-                contentDescription = if (bin) "Remove card" else "Fewer",
-                modifier = Modifier.graphicsLayer { rotationZ = if (bin) wiggle.value else 0f },
-            )
         }
     }
 }

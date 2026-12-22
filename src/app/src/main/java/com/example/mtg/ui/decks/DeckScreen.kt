@@ -1,4 +1,11 @@
 package com.example.mtg.ui.decks
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.Canvas
@@ -203,6 +210,18 @@ fun DeckScreen(
     var renaming by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var pickingCommander by remember { mutableStateOf(false) }
+    var editingCardId by remember { mutableStateOf<String?>(null) }
+    var movingCardId by remember { mutableStateOf<String?>(null) }
+    var addingCards by remember { mutableStateOf(false) }
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun tell(message: String, undo: (() -> Unit)? = null) {
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            val result = snackbars.showSnackbar(message, actionLabel = if (undo != null) "Undo" else null, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) undo?.invoke()
+        }
+    }
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
 
@@ -251,14 +270,14 @@ fun DeckScreen(
                     fullWidthItem("hero") { DeckHero(summary) }
 
                     if (deck.cards.isEmpty()) {
-                        spacedItem("empty") { EmptyDeck() }
+                        spacedItem("empty") { EmptyDeck(onAdd = { addingCards = true }, onScan = onScanCards) }
                         return@CardGrid
                     }
 
                     spacedItem("stats") { DeckStats(summary) }
                     if (summary.showsProgress) spacedItem("progress") { DreamProgress(summary) }
                     if (PageSettings.deckManaCurve.value) spacedItem("curve") { ManaCurve(deck, onCardClick) }
-                    spacedItem("cards-header") { CardsHeader(shown.sumOf { it.quantity }, layout) { PageSettings.deckGridView.set(it == CardLayout.Grid); entranceUntil = SystemClock.uptimeMillis() + EntranceWindowMs } }
+                    spacedItem("cards-header") { CardsHeader(shown.sumOf { it.quantity }, layout, onAdd = { addingCards = true }) { PageSettings.deckGridView.set(it == CardLayout.Grid); entranceUntil = SystemClock.uptimeMillis() + EntranceWindowMs } }
                     if (!built && missingCount > 0) {
                         spacedItem("filter") {
                             FilterButtons(
@@ -282,6 +301,7 @@ fun DeckScreen(
                                 deckId = deck.id,
                                 needed = { dc -> if (built) 0 else (dc.quantity - ownedQuantity(dc.card.id)).coerceAtLeast(0) },
                                 onCardClick = onCardClick,
+                                onCardLongClick = { editingCardId = it.card.id },
                             )
                         }
                         return@CardGrid
@@ -301,6 +321,7 @@ fun DeckScreen(
                                     need = if (built) 0 else (dc.quantity - ownedQuantity(dc.card.id)).coerceAtLeast(0),
                                     sharedKey = key,
                                     onClick = { onCardClick(dc.card, key) },
+                                    onLongClick = { editingCardId = dc.card.id },
                                     modifier = Modifier
                                         .animateItem(fadeInSpec = null, fadeOutSpec = null)
                                         .padding(top = ItemGap),
@@ -312,6 +333,11 @@ fun DeckScreen(
             )
 
             DeckTopBar(title = deck.name, collapsed = collapsed, onBack = onBack, onMore = { menuOpen = true })
+
+            SnackbarHost(
+                snackbars,
+                Modifier.align(Alignment.BottomCenter).padding(WindowInsets.navigationBars.asPaddingValues()),
+            )
         }
 
         if (menuOpen) DeckActionsSheet(
@@ -322,6 +348,7 @@ fun DeckScreen(
             onSetStatus = { DeckStore.setStatus(deck.id, it) },
             onShare = { menuOpen = false; shareDeck(context, deck) },
             onDuplicate = { menuOpen = false; onOpenDeck(DeckStore.duplicate(deck.id).id) },
+            onAddCards = { menuOpen = false; addingCards = true },
             onScanCards = { menuOpen = false; onScanCards() },
             onPickCommander = { menuOpen = false; pickingCommander = true },
             onDelete = { menuOpen = false; confirmingDelete = true },
@@ -330,6 +357,33 @@ fun DeckScreen(
 
     if (editingTags) TagEditorSheet(deck, onDismiss = { editingTags = false })
     if (pickingCommander) CommanderPickerSheet(deck, onDismiss = { pickingCommander = false })
+    if (addingCards) AddCardsSheet(deck, onDismiss = { addingCards = false })
+    editingCardId?.let { id -> deck.cards.firstOrNull { it.card.id == id } }?.let { dc ->
+        DeckCardSheet(
+            deck = deck,
+            card = dc.card,
+            onDismiss = { editingCardId = null },
+            onOpen = { editingCardId = null; onCardClick(dc.card, "deck-${deck.id}-${dc.card.id}") },
+            onMove = { editingCardId = null; movingCardId = dc.card.id },
+            onRemove = {
+                editingCardId = null
+                DeckStore.removeCard(deck.id, dc.card)?.let { removal ->
+                    tell("Removed ${dc.card.name}") { DeckStore.undo(removal) }
+                }
+            },
+        )
+    }
+    movingCardId?.let { id -> deck.cards.firstOrNull { it.card.id == id } }?.let { dc ->
+        MoveCardSheet(
+            deck = deck,
+            card = dc.card,
+            onDismiss = { movingCardId = null },
+            onMoved = { target, moved ->
+                movingCardId = null
+                tell(if (moved == 1) "Moved ${dc.card.name} to ${target.name}" else "Moved $moved × ${dc.card.name} to ${target.name}")
+            },
+        )
+    }
     if (renaming) RenameDialog(
         current = deck.name,
         onDismiss = { renaming = false },
@@ -889,7 +943,7 @@ private fun FilterButtons(filter: CardFilter, counts: Map<CardFilter, Int>, onCh
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EmptyDeck() {
+private fun EmptyDeck(onAdd: () -> Unit, onScan: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -900,11 +954,21 @@ private fun EmptyDeck() {
         }
         Text("No cards yet", style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.padding(top = 20.dp))
         Text(
-            "Add cards from Search or your collection.",
+            "Search for cards or scan them in.",
             style = MaterialTheme.typography.bodyMedium,
             color = c.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
         )
+        Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onAdd) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Add cards", modifier = Modifier.padding(start = 8.dp))
+            }
+            FilledTonalButton(onClick = onScan) {
+                Icon(painterResource(R.drawable.ic_document_scanner), contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Scan", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
     }
 }
 
@@ -918,6 +982,7 @@ private fun DeckActionsSheet(
     onSetStatus: (DeckStatus) -> Unit,
     onShare: () -> Unit,
     onDuplicate: () -> Unit,
+    onAddCards: () -> Unit,
     onScanCards: () -> Unit,
     onPickCommander: () -> Unit,
     onDelete: () -> Unit,
@@ -950,13 +1015,17 @@ private fun DeckActionsSheet(
         ActionSheetRow(4, 5, "Duplicate", null, R.drawable.ic_content_copy, MaterialShapes.Cookie6Sided, onDuplicate)
         Spacer(Modifier.height(12.dp))
         val commanderFormat = deck.format == DeckFormat.Commander
-        val addCount = if (commanderFormat) 2 else 1
+        val addCount = if (commanderFormat) 3 else 2
         ActionSheetRow(
-            0, addCount, "Scan cards", "Add cards to this deck by scanning them", R.drawable.ic_document_scanner,
+            0, addCount, "Add cards", "Search for cards to put in", R.drawable.ic_add,
+            MaterialShapes.Clover8Leaf, onAddCards, trailing = { ActionChevron() },
+        )
+        ActionSheetRow(
+            1, addCount, "Scan cards", "Add cards to this deck by scanning them", R.drawable.ic_document_scanner,
             MaterialShapes.Square, onScanCards, trailing = { ActionChevron() },
         )
         if (commanderFormat) ActionSheetRow(
-            1, addCount, "Commander", deck.commander?.name ?: "Not chosen yet", R.drawable.ic_crown,
+            2, addCount, "Commander", deck.commander?.name ?: "Not chosen yet", R.drawable.ic_crown,
             MaterialShapes.Gem, onPickCommander, trailing = { ActionChevron() },
         )
         Spacer(Modifier.height(12.dp))

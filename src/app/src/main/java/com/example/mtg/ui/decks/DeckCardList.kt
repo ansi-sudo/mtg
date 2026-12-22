@@ -31,6 +31,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,6 +48,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.example.mtg.ui.components.CardImage
@@ -94,7 +98,7 @@ internal fun sectionColors(index: Int, c: ColorScheme): Pair<Color, Color> = whe
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun CardsHeader(count: Int, layout: CardLayout, onLayout: (CardLayout) -> Unit) {
+internal fun CardsHeader(count: Int, layout: CardLayout, onAdd: () -> Unit, onLayout: (CardLayout) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 24.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Cards", style = MaterialTheme.typography.headlineSmallEmphasized)
         Text(
@@ -103,6 +107,9 @@ internal fun CardsHeader(count: Int, layout: CardLayout, onLayout: (CardLayout) 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp).weight(1f),
         )
+        FilledTonalIconButton(onClick = onAdd, modifier = Modifier.padding(end = 8.dp)) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = "Add cards")
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             listOf(CardLayout.List to R.drawable.ic_view_list, CardLayout.Grid to R.drawable.ic_grid_view)
                 .forEachIndexed { i, (option, icon) ->
@@ -127,6 +134,7 @@ internal fun LazyGridScope.typeSectionListItems(
     deckId: String,
     needed: (DeckCard) -> Int,
     onCardClick: (Card, String) -> Unit,
+    onCardLongClick: (DeckCard) -> Unit,
 ) {
     spacedItem("list-head-$title") { SectionHeader(title, index, cards, Modifier.padding(top = 20.dp)) }
     cards.forEachIndexed { i, dc ->
@@ -141,6 +149,7 @@ internal fun LazyGridScope.typeSectionListItems(
                 onBadge = onBadge,
                 delayMs = staggerDelay(index * 2 + i, stepMs = 45L),
                 onClick = { onCardClick(dc.card, "list-$deckId-${dc.card.id}") },
+                onLongClick = { onCardLongClick(dc) },
                 modifier = Modifier.padding(top = if (i == 0) 0.dp else 2.dp),
             )
         }
@@ -165,6 +174,7 @@ private fun CardRow(
     onBadge: Color,
     delayMs: Long,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = MaterialTheme.colorScheme
@@ -179,8 +189,8 @@ private fun CardRow(
     }
     val missing = need > 0
 
+    val haptics = LocalHapticFeedback.current
     Surface(
-        onClick = onClick,
         shape = shape,
         color = c.surfaceContainerLow,
         modifier = modifier
@@ -188,7 +198,13 @@ private fun CardRow(
             .graphicsLayer {
                 alpha = enter.value.coerceIn(0f, 1f)
                 translationY = 24.dp.toPx() * (1f - enter.value)
-            },
+            }
+            .clip(shape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+                onLongClickLabel = "Edit card",
+            ),
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CardArt(
@@ -287,6 +303,7 @@ internal fun GridCardTile(
     need: Int,
     sharedKey: String,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = MaterialTheme.colorScheme
@@ -304,6 +321,7 @@ internal fun GridCardTile(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.94f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
+    val haptics = LocalHapticFeedback.current
     val tilt = if (order % 2 == 0) -5f else 5f
     val copies = dc.quantity.coerceAtMost(3)
 
@@ -345,7 +363,13 @@ internal fun GridCardTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .sharedCardElement(sharedKey)
-                    .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+                    .combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+                        onLongClickLabel = "Edit card",
+                    ),
             )
             if (dc.quantity > 1) {
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {

@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mtg.R
+import com.example.mtg.ui.components.LessButton
 import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.decks.DeckStore
 import com.example.mtg.data.model.Card
@@ -207,10 +208,15 @@ private fun Label(text: String) {
 }
 
 @Composable
-internal fun Stepper(value: Int, onChange: (Int) -> Unit, min: Int, max: Int = Int.MAX_VALUE) {
+internal fun Stepper(value: Int, onChange: (Int) -> Unit, min: Int, max: Int = Int.MAX_VALUE, onDelete: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(onClick = { onChange(value - 1) }, enabled = value > min) {
-            Icon(painterResource(R.drawable.ic_remove), "Fewer")
+        if (onDelete == null) {
+            FilledTonalIconButton(onClick = { onChange(value - 1) }, enabled = value > min) {
+                Icon(painterResource(R.drawable.ic_remove), "Fewer")
+            }
+        } else {
+            val deletes = value <= 1
+            LessButton(deletes, enabled = value > 0) { if (deletes) onDelete() else onChange(value - 1) }
         }
         Text("$value", style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         FilledTonalIconButton(onClick = { onChange(value + 1) }, enabled = value < max) {
