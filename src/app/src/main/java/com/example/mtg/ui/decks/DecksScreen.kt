@@ -49,7 +49,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +73,7 @@ import com.example.mtg.data.model.DeckLegality
 import com.example.mtg.data.model.DeckStatus
 import com.example.mtg.data.model.legality
 import com.example.mtg.data.tags.DeckTags
+import com.example.mtg.data.settings.PageSettings
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardActions
@@ -149,7 +149,7 @@ fun DecksScreen(
     contentPadding: PaddingValues = PaddingValues(),
     cardStyle: DeckCardStyle = DefaultDeckCardStyle,
 ) {
-    var gridView by rememberSaveable { mutableStateOf(false) }
+    val gridView = PageSettings.decksGridView.value
     val tabs = listOf(
         "Built" to decks.filter { it.kind == DeckStatus.Built },
         "Concept" to decks.filter { it.kind == DeckStatus.Concept },
@@ -166,7 +166,7 @@ fun DecksScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Decks", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            IconButton(onClick = { gridView = !gridView }) {
+            IconButton(onClick = { PageSettings.decksGridView.set(!gridView) }) {
                 Icon(
                     painterResource(if (gridView) R.drawable.ic_view_list else R.drawable.ic_grid_view),
                     contentDescription = if (gridView) "Show as list" else "Show as grid",

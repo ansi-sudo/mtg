@@ -35,6 +35,9 @@ object PageSettings {
     val deckManaCurve = Toggle("deck_mana_curve", true)
     val deckSectionPrices = Toggle("deck_section_prices", false)
 
+    val decksGridView = Toggle("decks_grid_view", false)
+    val deckGridView = Toggle("deck_grid_view", false)
+
     val cardsShowBack = Toggle("cards_show_back", false)
 
     val sidewaysLandscape = Toggle("sideways_landscape", false)
@@ -42,7 +45,7 @@ object PageSettings {
 
     private val all = listOf(
         homeValueSummary, homeStats, homeRecentlyAdded, homeDecksInProgress, homeMostValuable,
-        searchOwnedFirst, deckManaCurve, deckSectionPrices, cardsShowBack, sidewaysLandscape, cardPageLandscape,
+        searchOwnedFirst, deckManaCurve, deckSectionPrices, decksGridView, deckGridView, cardsShowBack, sidewaysLandscape, cardPageLandscape,
     )
 
     fun init(context: Context) {

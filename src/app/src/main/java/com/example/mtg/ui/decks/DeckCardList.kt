@@ -13,9 +13,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.withFrameNanos
-import com.example.mtg.ui.components.LocalSharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -320,9 +318,26 @@ internal fun GridCardTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val edge = badge.copy(alpha = 0.6f)
-        val flying = LocalSharedTransitionScope.current?.isTransitionActive == true
-        val backsAlpha by animateFloatAsState(if (flying) 0f else 1f, tween(150), label = "backs")
-        Box(Modifier.padding(top = if (copies > 1) 6.dp else 0.dp, end = if (copies > 1) 6.dp else 0.dp)) {
+        Box(
+            Modifier
+                .padding(top = if (copies > 1) 6.dp else 0.dp, end = if (copies > 1) 6.dp else 0.dp)
+                .drawBehind {
+                    if (copies < 2) return@drawBehind
+                    val area = if (dc.card.sideways) sidewaysBounds(size) else size.toRect()
+                    val outline = CardShape.createOutline(area.size, layoutDirection, this)
+                    val stroke = Stroke(1.dp.toPx())
+                    val step = 3.dp.toPx()
+                    for (k in (copies - 1) downTo 1) {
+                        withTransform({
+                            translate(left = area.left + step * k, top = area.top - step * k)
+                            rotate(3f * k, pivot = Offset(area.width / 2, area.height / 2))
+                        }) {
+                            drawOutline(outline, CardBackColor)
+                            drawOutline(outline, edge, style = stroke)
+                        }
+                    }
+                },
+        ) {
             CardImage(
                 dc.card,
                 dimmed = need > 0,
@@ -330,22 +345,6 @@ internal fun GridCardTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .sharedCardElement(sharedKey)
-                    .drawBehind {
-                        if (copies < 2 || backsAlpha == 0f) return@drawBehind
-                        val area = if (dc.card.sideways) sidewaysBounds(size) else size.toRect()
-                        val outline = CardShape.createOutline(area.size, layoutDirection, this)
-                        val stroke = Stroke(1.dp.toPx())
-                        val step = 3.dp.toPx()
-                        for (k in (copies - 1) downTo 1) {
-                            withTransform({
-                                translate(left = area.left + step * k, top = area.top - step * k)
-                                rotate(3f * k, pivot = Offset(area.width / 2, area.height / 2))
-                            }) {
-                                drawOutline(outline, CardBackColor, alpha = backsAlpha)
-                                drawOutline(outline, edge, alpha = backsAlpha, style = stroke)
-                            }
-                        }
-                    }
                     .clickable(interactionSource = interaction, indication = null, onClick = onClick),
             )
             if (dc.quantity > 1) {

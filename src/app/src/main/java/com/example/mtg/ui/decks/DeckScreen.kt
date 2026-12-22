@@ -197,7 +197,7 @@ fun DeckScreen(
 ) {
     val deck = summary.deck
     var filter by rememberSaveable { mutableStateOf(CardFilter.All) }
-    var layout by rememberSaveable { mutableStateOf(CardLayout.List) }
+    val layout = if (PageSettings.deckGridView.value) CardLayout.Grid else CardLayout.List
     var editingTags by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -258,7 +258,7 @@ fun DeckScreen(
                     spacedItem("stats") { DeckStats(summary) }
                     if (summary.showsProgress) spacedItem("progress") { DreamProgress(summary) }
                     if (PageSettings.deckManaCurve.value) spacedItem("curve") { ManaCurve(deck, onCardClick) }
-                    spacedItem("cards-header") { CardsHeader(shown.sumOf { it.quantity }, layout) { layout = it; entranceUntil = SystemClock.uptimeMillis() + EntranceWindowMs } }
+                    spacedItem("cards-header") { CardsHeader(shown.sumOf { it.quantity }, layout) { PageSettings.deckGridView.set(it == CardLayout.Grid); entranceUntil = SystemClock.uptimeMillis() + EntranceWindowMs } }
                     if (!built && missingCount > 0) {
                         spacedItem("filter") {
                             FilterButtons(
