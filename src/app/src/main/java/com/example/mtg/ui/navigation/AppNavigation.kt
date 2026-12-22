@@ -131,6 +131,7 @@ import com.example.mtg.ui.decks.summarize
 import com.example.mtg.ui.user.AboutScreen
 import com.example.mtg.ui.user.UserScreen
 import com.example.mtg.ui.settings.AppearanceSettingsScreen
+import com.example.mtg.ui.settings.PageSection
 import com.example.mtg.ui.settings.PageSettingsScreen
 import com.example.mtg.ui.settings.ScanSettingsScreen
 import com.example.mtg.ui.settings.PriceSettingsScreen
@@ -157,7 +158,7 @@ sealed interface Route {
     data object NewPlace : Route
     data object Settings : Route
     data object AppearanceSettings : Route
-    data object PagesSettings : Route
+    data class PagesSettings(val section: PageSection) : Route
     data object ScanningSettings : Route
     data object PricesSettings : Route
     data object About : Route
@@ -310,14 +311,14 @@ fun AppNavigation() {
                                 SettingsScreen(
                                     onBack = { backStack.removeAt(backStack.lastIndex) },
                                     onAppearanceClick = { backStack.add(Route.AppearanceSettings) },
-                                    onPagesClick = { backStack.add(Route.PagesSettings) },
+                                    onSectionClick = { backStack.add(Route.PagesSettings(it)) },
                                     onScanningClick = { backStack.add(Route.ScanningSettings) },
                                     onPricesClick = { backStack.add(Route.PricesSettings) },
                                 )
                             }
                         }
                         entry<Route.AppearanceSettings> { Page { AppearanceSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
-                        entry<Route.PagesSettings> { Page { PageSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
+                        entry<Route.PagesSettings> { route -> Page { PageSettingsScreen(route.section, onBack = { backStack.removeAt(backStack.lastIndex) }) } }
                         entry<Route.ScanningSettings> { Page { ScanSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
                         entry<Route.PricesSettings> { Page { PriceSettingsScreen(onBack = { backStack.removeAt(backStack.lastIndex) }) } }
                         entry<Route.Container> { route ->

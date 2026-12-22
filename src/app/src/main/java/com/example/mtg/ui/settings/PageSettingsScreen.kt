@@ -27,35 +27,47 @@ import com.example.mtg.R
 import com.example.mtg.data.settings.PageSettings
 import com.example.mtg.ui.components.SubPage
 
+enum class PageSection(val title: String, @param:DrawableRes val icon: Int) {
+    Home("Home", R.drawable.ic_home),
+    Search("Search", R.drawable.ic_search),
+    Decks("Decks", R.drawable.ic_playing_cards),
+    Cards("Card display", R.drawable.ic_style),
+}
+
 @Composable
-fun PageSettingsScreen(onBack: () -> Unit) {
-    SubPage(title = "Pages", onBack = onBack) {
-        PageGroup("Home", R.drawable.ic_home) {
-            listOf(
+fun PageSettingsScreen(section: PageSection, onBack: () -> Unit) {
+    SubPage(title = section.title, onBack = onBack) {
+        val rows = when (section) {
+            PageSection.Home -> listOf(
                 SwitchRow("Value summary", "Total value and its 30-day chart", PageSettings.homeValueSummary),
                 SwitchRow("Cards, places and decks", "The three count tiles", PageSettings.homeStats),
                 SwitchRow("Recently added", "The newest cards in your collection", PageSettings.homeRecentlyAdded),
                 SwitchRow("Decks in progress", "Dream decks closest to finished", PageSettings.homeDecksInProgress),
                 SwitchRow("Most valuable", "Your three most valuable cards", PageSettings.homeMostValuable),
             )
-        }
-        PageGroup("Search", R.drawable.ic_search) {
-            listOf(SwitchRow("Start with your cards", "Open with Owned on instead of every Magic card", PageSettings.searchOwnedFirst))
-        }
-        PageGroup("Deck page", R.drawable.ic_playing_cards) {
-            listOf(
+            PageSection.Search -> listOf(
+                SwitchRow("Start with your cards", "Open with Owned on instead of every Magic card", PageSettings.searchOwnedFirst),
+            )
+            PageSection.Decks -> listOf(
                 SwitchRow("Mana curve", "The chart of cards per mana value", PageSettings.deckManaCurve),
                 SwitchRow("Section prices", "What each card type is worth, next to its heading", PageSettings.deckSectionPrices),
             )
+            PageSection.Cards -> emptyList()
         }
-        PageGroup("Double-sided cards", R.drawable.ic_swap_horiz) {
-            listOf(SwitchRow("Show the back first", "Card grids show the back of double-sided cards; the seal turns them", PageSettings.cardsShowBack))
-        }
-        PageGroup("Sideways cards", R.drawable.ic_rotate_right) {
-            listOf(
-                SwitchRow("Turn to landscape", "Card grids turn split cards, Rooms, Battles and planes sideways to read them; off shows them upright as pictured", PageSettings.sidewaysLandscape),
-                SwitchRow("Turn on the card page", "The card page turns these cards sideways to read them; off keeps them upright as pictured", PageSettings.cardPageLandscape),
-            )
+        if (section == PageSection.Cards) {
+            PageGroup("Double-sided cards", R.drawable.ic_swap_horiz) {
+                listOf(SwitchRow("Show the back first", "Card grids show the back of double-sided cards; the seal turns them", PageSettings.cardsShowBack))
+            }
+            PageGroup("Sideways cards", R.drawable.ic_rotate_right) {
+                listOf(
+                    SwitchRow("Turn to landscape", "Card grids turn split cards, Rooms, Battles and planes sideways to read them; off shows them upright as pictured", PageSettings.sidewaysLandscape),
+                    SwitchRow("Turn on the card page", "The card page turns these cards sideways to read them; off keeps them upright as pictured", PageSettings.cardPageLandscape),
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                rows.forEachIndexed { i, row -> SettingSwitch(row, i, rows.size) }
+            }
         }
     }
 }

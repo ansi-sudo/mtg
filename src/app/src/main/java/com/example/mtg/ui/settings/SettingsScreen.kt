@@ -80,8 +80,15 @@ import com.example.mtg.ui.theme.seededColorScheme
 import com.example.mtg.ui.theme.wallpaperColorScheme
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAppearanceClick: () -> Unit, onPagesClick: () -> Unit, onScanningClick: () -> Unit, onPricesClick: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onAppearanceClick: () -> Unit,
+    onSectionClick: (PageSection) -> Unit,
+    onScanningClick: () -> Unit,
+    onPricesClick: () -> Unit,
+) {
     SubPage(title = "Settings", onBack = onBack) {
+        Label("General")
         SegmentedGroup(
             listOf(
                 SegmentedEntry(
@@ -89,12 +96,6 @@ fun SettingsScreen(onBack: () -> Unit, onAppearanceClick: () -> Unit, onPagesCli
                     "${ThemeSettings.mode.label} mode · ${ThemeSettings.palette.label} colours",
                     R.drawable.ic_palette,
                     onClick = onAppearanceClick,
-                ),
-                SegmentedEntry(
-                    "Pages",
-                    "What each page shows",
-                    R.drawable.ic_tune,
-                    onClick = onPagesClick,
                 ),
                 SegmentedEntry(
                     "Prices",
@@ -109,6 +110,13 @@ fun SettingsScreen(onBack: () -> Unit, onAppearanceClick: () -> Unit, onPagesCli
                     onClick = onScanningClick,
                 ),
             ),
+        )
+        Spacer(Modifier.height(4.dp))
+        Label("Pages")
+        SegmentedGroup(
+            PageSection.entries.map { section ->
+                SegmentedEntry(section.title, null, section.icon, onClick = { onSectionClick(section) })
+            },
         )
     }
 }

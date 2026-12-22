@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 
 data class SegmentedEntry(
     val title: String,
-    val subtitle: String,
+    val subtitle: String?,
     @param:DrawableRes val icon: Int,
     val onClick: (() -> Unit)? = null,
     @param:DrawableRes val trailingIcon: Int? = null,
@@ -40,7 +40,7 @@ fun SegmentedGroup(entries: List<SegmentedEntry>, modifier: Modifier = Modifier)
             )
             val content = @Composable {
                 ListItem(
-                    supportingContent = { Text(entry.subtitle) },
+                    supportingContent = entry.subtitle?.let { text -> { Text(text) } },
                     leadingContent = { Icon(painterResource(entry.icon), contentDescription = null) },
                     trailingContent = entry.trailingIcon?.let { icon ->
                         { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp)) }
