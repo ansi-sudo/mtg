@@ -162,10 +162,17 @@ fun Modifier.sharedCardElement(key: String, arrivalTurn: Boolean = true): Modifi
                 drawContent()
             } else {
                 val corner = CornerRadius(size.width * 0.05f)
+                val sideways = faceDown?.sidewaysBack == true
+                val area = if (sideways) sidewaysBounds(size) else size.toRect()
+                val face = if (sideways) Size(area.height, area.width) else area.size
                 scale(-1f, 1f) {
-                    clipPath(Path().apply { addRoundRect(RoundRect(size.toRect(), corner)) }) {
+                    clipPath(Path().apply { addRoundRect(RoundRect(area, corner)) }) {
                         drawRect(Color(0xFF171513))
-                        with(back) { draw(size) }
+                        rotate(if (sideways) 90f else 0f) {
+                            translate((size.width - face.width) / 2, (size.height - face.height) / 2) {
+                                with(back) { draw(face) }
+                            }
+                        }
                     }
                 }
             }

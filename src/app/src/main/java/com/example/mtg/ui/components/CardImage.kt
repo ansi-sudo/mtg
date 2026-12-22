@@ -1,5 +1,10 @@
 package com.example.mtg.ui.components
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.unit.IntSize
@@ -71,6 +76,33 @@ const val CARD_ASPECT_RATIO = 63f / 88f
 
 val CardShape = RoundedCornerShape(percent = 5)
 
+fun Modifier.turnedSideways(active: Boolean): Modifier {
+    if (!active) return this
+    return layout { measurable, constraints ->
+        val width = constraints.maxWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else (width / CARD_ASPECT_RATIO).roundToInt()
+        val long = minOf(width, (height / CARD_ASPECT_RATIO).roundToInt())
+        val short = (long * CARD_ASPECT_RATIO).roundToInt()
+        val placeable = measurable.measure(Constraints.fixed(short, long))
+        layout(width, height) {
+            placeable.placeWithLayer((width - short) / 2, (height - long) / 2) { rotationZ = 90f }
+        }
+    }
+}
+
+fun sidewaysBounds(size: Size): Rect {
+    val width = minOf(size.width, size.height / CARD_ASPECT_RATIO)
+    val height = width * CARD_ASPECT_RATIO
+    return Rect(Offset((size.width - width) / 2, (size.height - height) / 2), Size(width, height))
+}
+
+fun Modifier.collapsedSideways(fraction: () -> Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val collapsed = (placeable.width * CARD_ASPECT_RATIO).roundToInt()
+    val height = lerp(placeable.height, collapsed, fraction())
+    layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+}
+
 @Composable
 fun CardImage(
     card: Card,
@@ -83,6 +115,7 @@ fun CardImage(
     Box(
         modifier
             .aspectRatio(CARD_ASPECT_RATIO)
+            .turnedSideways(card.sideways)
             .shadow(elevation, CardShape, clip = false)
             .clip(CardShape)
     ) {
@@ -199,6 +232,7 @@ fun CardBackImage(
     Box(
         modifier
             .aspectRatio(CARD_ASPECT_RATIO)
+            .turnedSideways(card.sidewaysBack)
             .shadow(elevation, CardShape, clip = false)
             .clip(CardShape)
     ) {
@@ -319,38 +353,45 @@ fun FlippableCardImage(
                 val sin = kotlin.math.sin(Math.toRadians(r.toDouble())).toFloat()
                 val edge = kotlin.math.abs(sin)
                 if (edge > 0.01f) {
+                    val faceDown = ((r % 360f) + 360f) % 360f in 90f..270f
+                    val sideways = if (faceDown) card.sidewaysBack else card.sideways
+                    val area = if (sideways) sidewaysBounds(size) else Rect(Offset.Zero, size)
+                    val corner = androidx.compose.ui.geometry.CornerRadius(area.minDimension * 0.05f)
                     drawRoundRect(
                         Color.Black.copy(alpha = 0.45f * edge * edge),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.05f),
+                        topLeft = area.topLeft,
+                        size = area.size,
+                        cornerRadius = corner,
                     )
                     val t = (((r % 180f) + 180f) % 180f) / 180f
-                    val x = size.width * (1.4f - 1.8f * t)
-                    val reach = size.width * if (foil) 0.5f else 0.35f
-                    val corner = androidx.compose.ui.geometry.CornerRadius(size.width * 0.05f)
+                    val x = area.left + area.width * (1.4f - 1.8f * t)
+                    val reach = area.width * if (foil) 0.5f else 0.35f
                     if (foil) {
                         val strength = (edge * 1.2f).coerceAtMost(0.38f)
-                        val card = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), corner)) }
+                        val card = Path().apply { addRoundRect(RoundRect(area, corner)) }
                         clipPath(card) {
-                            drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { blendMode = BlendMode.Screen })
-                            val pw = size.width * 1.6f
-                            val ph = size.height * 1.2f
+                            drawContext.canvas.saveLayer(area, Paint().apply { blendMode = BlendMode.Screen })
+                            val pw = area.width * 1.6f
+                            val ph = area.height * 1.2f
                             drawImage(
                                 FoilNoise,
                                 dstOffset = IntOffset(
-                                    ((size.width - pw) / 2 + (0.5f - t) * size.width * 0.6f).toInt(),
-                                    ((size.height - ph) / 2).toInt(),
+                                    (area.center.x - pw / 2 + (0.5f - t) * area.width * 0.6f).toInt(),
+                                    (area.center.y - ph / 2).toInt(),
                                 ),
                                 dstSize = IntSize(pw.toInt(), ph.toInt()),
                                 alpha = strength,
                                 filterQuality = FilterQuality.Low,
                             )
                             drawRect(
-                                Brush.horizontalGradient(
+                                topLeft = area.topLeft,
+                                size = area.size,
+                                brush = Brush.horizontalGradient(
                                     0f to Color.White.copy(alpha = 0.45f),
                                     0.5f to Color.White,
                                     1f to Color.White.copy(alpha = 0.45f),
-                                    startX = x - size.width,
-                                    endX = x + size.width,
+                                    startX = x - area.width,
+                                    endX = x + area.width,
                                 ),
                                 blendMode = BlendMode.DstIn,
                             )
@@ -365,6 +406,8 @@ fun FlippableCardImage(
                                 startX = x - reach,
                                 endX = x + reach,
                             ),
+                            topLeft = area.topLeft,
+                            size = area.size,
                             cornerRadius = corner,
                             blendMode = BlendMode.Screen,
                         )

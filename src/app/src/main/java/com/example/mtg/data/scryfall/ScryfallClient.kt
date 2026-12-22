@@ -245,7 +245,19 @@ class ScryfallClient {
                 priceUsdFoil = (prices?.stringOrNull("usd_foil") ?: prices?.stringOrNull("usd_etched"))?.toDoubleOrNull(),
                 tcgplayerUrl = json.optJSONObject("purchase_uris")?.stringOrNull("tcgplayer"),
                 pricesUpdatedAt = System.currentTimeMillis(),
+                sideways = isSideways(json, front),
             )
+        }
+
+        private fun isSideways(json: JSONObject, front: JSONObject?): Boolean {
+            val keywords = json.optJSONArray("keywords")
+            val aftermath = keywords != null && (0 until keywords.length()).any { keywords.optString(it) == "Aftermath" }
+            val frontType = front?.stringOrNull("type_line") ?: json.stringOrNull("type_line") ?: ""
+            return when (json.optString("layout")) {
+                "planar" -> true
+                "split" -> !aftermath
+                else -> frontType.substringBefore("//").contains("Battle")
+            }
         }
 
         private fun JSONObject.stringOrNull(key: String): String? =

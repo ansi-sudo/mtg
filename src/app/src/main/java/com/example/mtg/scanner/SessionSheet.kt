@@ -1,5 +1,6 @@
 package com.example.mtg.scanner
 
+import com.example.mtg.ui.components.turnedSideways
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
@@ -331,12 +332,17 @@ private fun SessionRow(
                     model = card.imageSmall,
                     contentDescription = card.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(52.dp).heightIn(min = 72.dp, max = 72.dp),
+                    modifier = Modifier
+                        .width(52.dp)
+                        .heightIn(min = 72.dp, max = 72.dp)
+                        .turnedSideways(card.card.sideways)
+                        .clip(RoundedCornerShape(3.dp)),
                 )
                 if (entry.foil) {
                     Box(
                         Modifier
                             .matchParentSize()
+                            .turnedSideways(card.card.sideways)
                             .background(Brush.linearGradient(FoilColors.map { it.copy(alpha = 0.35f) })),
                     )
                 }

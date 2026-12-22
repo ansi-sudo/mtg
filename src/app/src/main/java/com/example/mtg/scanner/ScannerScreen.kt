@@ -1,5 +1,6 @@
 package com.example.mtg.scanner
 
+import com.example.mtg.ui.components.turnedSideways
 import android.Manifest
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -560,7 +561,7 @@ private fun PrintingChoice(choice: Choice?, onChoose: (Choice, ScryfallCard?) ->
                     AsyncImage(
                         model = card.imageNormal,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(GuideFrame.CARD_ASPECT).clip(RoundedCornerShape(6.dp)),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(GuideFrame.CARD_ASPECT).turnedSideways(card.card.sideways).clip(RoundedCornerShape(6.dp)),
                     )
                     Text(
                         card.setName,

@@ -41,6 +41,7 @@ data class CardEntity(
     val priceUsdFoil: Double? = null,
     val tcgplayerUrl: String? = null,
     val pricesUpdatedAt: Long,
+    val sideways: Boolean = false,
 )
 
 @Entity(tableName = "copies", indices = [Index("cardId"), Index("containerId")])
@@ -123,7 +124,7 @@ interface MtgDao {
         CardEntity::class, CopyEntity::class, ContainerEntity::class,
         DeckEntity::class, DeckCardEntity::class, ValueSnapshotEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class MtgDatabase : RoomDatabase() {
@@ -131,7 +132,7 @@ abstract class MtgDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): MtgDatabase =
-            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            Room.databaseBuilder(context, MtgDatabase::class.java, "mtg.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     }
 }
 
@@ -157,6 +158,7 @@ fun Card.toEntity() = CardEntity(
     priceUsdFoil = priceUsdFoil,
     tcgplayerUrl = tcgplayerUrl,
     pricesUpdatedAt = pricesUpdatedAt,
+    sideways = sideways,
 )
 
 fun CardEntity.toCard() = Card(
@@ -184,6 +186,7 @@ fun CardEntity.toCard() = Card(
     priceUsdFoil = priceUsdFoil,
     tcgplayerUrl = tcgplayerUrl,
     pricesUpdatedAt = pricesUpdatedAt,
+    sideways = sideways,
 )
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -199,5 +202,12 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE decks ADD COLUMN commanderCardId TEXT")
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cards ADD COLUMN sideways INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE cards SET pricesUpdatedAt = 0")
     }
 }

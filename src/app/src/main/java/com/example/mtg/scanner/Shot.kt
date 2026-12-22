@@ -13,6 +13,7 @@ class Snapshot(
     val lines: List<OcrLine>,
     val text: CardText,
     val sharpness: Float,
+    val sideways: Boolean = false,
 ) {
     val framing = CardFraming.of(lines)
 

@@ -1,5 +1,6 @@
 package com.example.mtg.scanner
 
+import com.example.mtg.ui.components.turnedSideways
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -104,7 +105,7 @@ private fun PrintingPicker(choice: Choice, onChoose: (Choice, ScryfallCard?) -> 
                         AsyncImage(
                             model = card.imageNormal,
                             contentDescription = null,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(GuideFrame.CARD_ASPECT).clip(RoundedCornerShape(7.dp)),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(GuideFrame.CARD_ASPECT).turnedSideways(card.card.sideways).clip(RoundedCornerShape(7.dp)),
                         )
                         Text(
                             card.setName,

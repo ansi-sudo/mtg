@@ -1,5 +1,10 @@
 package com.example.mtg.ui.decks
 
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.aspectRatio
+import com.example.mtg.ui.components.CARD_ASPECT_RATIO
+import com.example.mtg.ui.components.sidewaysBounds
 import com.example.mtg.data.model.Finish
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -327,13 +332,14 @@ internal fun GridCardTile(
                     .sharedCardElement(sharedKey)
                     .drawBehind {
                         if (copies < 2 || backsAlpha == 0f) return@drawBehind
-                        val outline = CardShape.createOutline(size, layoutDirection, this)
+                        val area = if (dc.card.sideways) sidewaysBounds(size) else size.toRect()
+                        val outline = CardShape.createOutline(area.size, layoutDirection, this)
                         val stroke = Stroke(1.dp.toPx())
                         val step = 3.dp.toPx()
                         for (k in (copies - 1) downTo 1) {
                             withTransform({
-                                translate(left = step * k, top = -step * k)
-                                rotate(3f * k)
+                                translate(left = area.left + step * k, top = area.top - step * k)
+                                rotate(3f * k, pivot = Offset(area.width / 2, area.height / 2))
                             }) {
                                 drawOutline(outline, CardBackColor, alpha = backsAlpha)
                                 drawOutline(outline, edge, alpha = backsAlpha, style = stroke)
@@ -343,18 +349,22 @@ internal fun GridCardTile(
                     .clickable(interactionSource = interaction, indication = null, onClick = onClick),
             )
             if (dc.quantity > 1) {
-                Surface(
-                    shape = CircleShape,
-                    color = badge,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
-                ) {
-                    Text(
-                        "×${dc.quantity}",
-                        style = MaterialTheme.typography.labelMediumEmphasized,
-                        color = onBadge,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(if (dc.card.sideways) 1f / CARD_ASPECT_RATIO else CARD_ASPECT_RATIO)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = badge,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
+                        ) {
+                            Text(
+                                "×${dc.quantity}",
+                                style = MaterialTheme.typography.labelMediumEmphasized,
+                                color = onBadge,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

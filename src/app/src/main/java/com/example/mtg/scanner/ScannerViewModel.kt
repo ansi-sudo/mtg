@@ -242,7 +242,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun develop(shot: Shot, snapshot: Snapshot): Identified.One? {
         val evidence = shot.evidence
         val pack = landPack()
-        val name = snapshot.text.name?.takeIf { pack != null && pack.printings(it).isNotEmpty() }
+        val name = snapshot.text.name?.takeIf { !snapshot.sideways && pack != null && pack.printings(it).isNotEmpty() }
         val scores = if (name == null) null else withContext(darkroom) {
             pack!!.match(name, snapshot.picture, snapshot.guide, CardTextParser.findTypeLine(snapshot.lines)?.y)
         }
@@ -261,7 +261,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
         withContext(darkroom) {
             evidence.add(reader.picture(snapshot.picture, snapshot.guide))
-            val typeLine = CardTextParser.findTypeLine(snapshot.lines)?.y
+            val typeLine = if (snapshot.sideways) null else CardTextParser.findTypeLine(snapshot.lines)?.y
             if (typeLine != null) Badges.get(getApplication())?.let { evidence.add(it.match(snapshot.picture, snapshot.guide, typeLine)) }
         }
         val keepReading = shot.askedAt == null && shot.open && SystemClock.elapsedRealtime() < shot.deadline

@@ -196,4 +196,17 @@ class CardTextParserTest {
         assertEquals("en", languageOf("Basic Land — Plains"))
         assertNull(languageOf("Land — Forest Island"))
     }
+
+    @Test
+    fun sidewaysCardWithTwoTitlesUsesTheLeftOne() {
+        val lines = listOf(line("Ice", 0.7f, 0.09f), line("Fire", 0.2f, 0.1f), line("Instant", 0.2f, 0.58f))
+        assertEquals("Fire", CardTextParser.parse(lines, sideways = true).name)
+        assertEquals("Ice", CardTextParser.parse(lines).name)
+    }
+
+    @Test
+    fun strayManaSymbolLetterAfterTheNameIsDropped() {
+        val lines = listOf(line("Invasion of Zendikar G", 0.3f, 0.08f), line("Battle — Siege", 0.25f, 0.62f))
+        assertEquals("Invasion of Zendikar", CardTextParser.parse(lines, sideways = true).name)
+    }
 }

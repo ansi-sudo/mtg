@@ -2,7 +2,7 @@ package com.example.mtg.scanner
 
 import java.text.Normalizer
 
-data class OcrLine(val text: String, val x: Float, val y: Float, val left: Float = x, val right: Float = x)
+data class OcrLine(val text: String, val x: Float, val y: Float, val left: Float = x, val right: Float = x, val level: Boolean = true)
 
 data class CardText(
     val name: String? = null,
@@ -16,6 +16,16 @@ data class CardText(
     val footer: String = "",
 ) {
     val hasCollectorInfo: Boolean get() = setCode != null && collectorNumber != null
+
+    fun filledIn(other: CardText): CardText = copy(
+        setCode = setCode ?: other.setCode,
+        collectorNumber = collectorNumber ?: other.collectorNumber,
+        language = language ?: other.language,
+        rarity = rarity ?: other.rarity,
+        year = year ?: other.year,
+        artist = artist ?: other.artist,
+        footer = listOf(footer, other.footer).filter { it.isNotBlank() }.joinToString(" "),
+    )
 
     val lookupKey: String?
         get() = when {
@@ -31,6 +41,7 @@ object CardTextParser {
 
     private const val NAME_MAX_Y = 0.2f
     private const val NAME_MAX_X = 0.75f
+    private const val SAME_ROW = 0.04f
     private const val COLLECTOR_MIN_Y = 0.8f
     private const val COLLECTOR_MAX_X = 0.6f
 
@@ -52,7 +63,7 @@ object CardTextParser {
 
     private val BARE_NUMBER = Regex("""^\s*(\d{3,4}[a-z]?)\s*$""")
 
-    fun parse(lines: List<OcrLine>): CardText {
+    fun parse(lines: List<OcrLine>, sideways: Boolean = false): CardText {
         val sorted = lines.sortedBy { it.y }
 
         val collectorLines = sorted.filter { it.y >= COLLECTOR_MIN_Y && it.x <= COLLECTOR_MAX_X }
@@ -64,13 +75,13 @@ object CardTextParser {
         val footer = sorted.filter { it.y >= FOOTER_MIN_Y }.joinToString(" ") { it.text }
 
         return CardText(
-            name = typeLine?.let(::basicLandName) ?: findName(sorted)?.let { translateBasic(it, typeLine) },
+            name = typeLine?.let(::basicLandName) ?: findName(sorted, leftmost = sideways)?.let { translateBasic(it, typeLine) },
             setCode = setMatch?.groupValues?.get(1)?.lowercase(),
             collectorNumber = number,
             language = setMatch?.groupValues?.get(2)?.let { LANGUAGES[it] } ?: typeLine?.let(::basicLandLanguage),
             rarity = if (setMatch != null) findRarity(collectorLines) else null,
             year = YEAR.findAll(footer).mapNotNull { it.value.toIntOrNull() }.filter { it in 1994..2099 }.maxOrNull(),
-            artist = findArtist(sorted.filter { it.y >= FOOTER_MIN_Y }),
+            artist = if (sideways && setMatch == null) null else findArtist(sorted.filter { it.y >= FOOTER_MIN_Y }),
             typeLine = typeLine,
             footer = footer,
         )
@@ -170,7 +181,7 @@ object CardTextParser {
     private val TYPE_WORD = Regex(
         listOf(
             "creature", "instant", "sorcery", "land", "artifact", "enchantment", "planeswalker",
-            "battle", "kindred", "tribal", "legendary", "basic", "token", "summon", "interrupt",
+            "battle", "plane", "phenomenon", "kindred", "tribal", "legendary", "basic", "token", "summon", "interrupt",
             "kreatur", "spontanzauber", "hexerei", "artefakt", "verzauberung", "legendär", "standardland",
             "créature", "éphémère", "rituel", "terrain", "artefact", "enchantement", "légendaire",
             "criatura", "instantáneo", "conjuro", "tierra", "artefacto", "encantamiento", "legendari",
@@ -193,15 +204,20 @@ object CardTextParser {
         return null
     }
 
-    private fun findName(sortedLines: List<OcrLine>): String? =
-        sortedLines
+    private fun findName(sortedLines: List<OcrLine>, leftmost: Boolean): String? {
+        val titles = sortedLines
             .filter { it.y <= NAME_MAX_Y && it.x <= NAME_MAX_X }
-            .map { cleanName(it.text) }
-            .firstOrNull { name -> name.count { it.isLetter() } >= 3 }
+            .map { it to cleanName(it.text) }
+            .filter { (_, name) -> name.count { it.isLetter() } >= 3 }
+        val highest = titles.firstOrNull() ?: return null
+        if (!leftmost) return highest.second
+        return titles.filter { (line, _) -> line.y - highest.first.y <= SAME_ROW }.minBy { (line, _) -> line.x }.second
+    }
 
     private fun cleanName(raw: String): String =
         raw.filter { it.isLetter() || it == ' ' || it == ',' || it == '\'' || it == '-' }
             .replace(Regex("""\s+"""), " ")
+            .replace(Regex("""(?<=\S{2}) [A-Za-z]$"""), "")
             .trim()
 
     fun normalizeName(name: String): String = name.substringBefore(" // ").lowercase().filter { it.isLetter() }

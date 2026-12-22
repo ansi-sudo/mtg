@@ -49,7 +49,10 @@ data class Card(
     val priceUsdFoil: Double? = null,
     val tcgplayerUrl: String? = null,
     val pricesUpdatedAt: Long = 0,
+    val sideways: Boolean = false,
 ) {
+    val sidewaysBack: Boolean get() = sideways && imageBack == null
+
     val manaValue: Int
         get() = Regex("""\{([^}]+)\}""").findAll(manaCost).sumOf { match ->
             match.groupValues[1].split('/').maxOf { part ->

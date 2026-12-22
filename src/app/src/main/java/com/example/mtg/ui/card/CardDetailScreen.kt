@@ -1,4 +1,6 @@
 package com.example.mtg.ui.card
+import com.example.mtg.ui.components.collapsedSideways
+import com.example.mtg.ui.components.FaceDownCards
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.example.mtg.ui.components.MarketLogo
@@ -139,6 +141,8 @@ fun CardDetailScreen(
                 .padding(bottom = 24.dp)
         ) {
             Spacer(Modifier.height(64.dp))
+            val showsSideways = card.sideways && (card.sidewaysBack || FaceDownCards.byKey[sharedKey] == null)
+            val collapse by animateFloatAsState(if (showsSideways) 1f else 0f, label = "sideways")
             FlippableCardImage(
                 card = card,
                 foil = finish != Finish.NonFoil,
@@ -146,7 +150,8 @@ fun CardDetailScreen(
                 flightKey = sharedKey,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(0.74f)
+                    .fillMaxWidth(if (card.sidewaysBack) 0.92f else 0.74f)
+                    .collapsedSideways { collapse }
                     .sharedCardElement(sharedKey, arrivalTurn = false),
             )
 
