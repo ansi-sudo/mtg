@@ -46,7 +46,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -85,7 +84,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateContentSize
 import android.content.Context
 import android.content.Intent
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.runtime.produceState
@@ -241,13 +244,6 @@ fun CardDetailScreen(
                     onOpenMarket = card.marketUrl()?.let { url -> { openUrl(context, withoutTrackingParams(url)) } },
                 )
 
-                Spacer(Modifier.height(20.dp))
-                CardActions(
-                    onAdd = { addOpen = true },
-                    onToDeck = { toDeckOpen = true },
-                    onPrinting = { printingOpen = true },
-                )
-
                 Spacer(Modifier.height(28.dp))
                 Text("In your collection", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(12.dp))
@@ -304,13 +300,15 @@ fun CardDetailScreen(
         foilCount = copies.filter { it.finish != Finish.NonFoil }.sumOf { it.quantity },
         onDismiss = { menuOpen = false },
         onMoveFinish = onMoveFinish,
-        onAddToDeck = { menuOpen = false; toDeckOpen = true },
+        onAddToCollection = { addOpen = true },
+        onAddToDeck = { toDeckOpen = true },
+        onPrinting = { printingOpen = true },
         onWishlist = { menuOpen = false },
         onShare = { menuOpen = false; shareCard(context, card) },
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun CardActionsSheet(
     card: Card,
@@ -319,29 +317,40 @@ private fun CardActionsSheet(
     foilCount: Int,
     onDismiss: () -> Unit,
     onMoveFinish: (toFoil: Boolean) -> Unit,
+    onAddToCollection: () -> Unit,
     onAddToDeck: () -> Unit,
+    onPrinting: () -> Unit,
     onWishlist: () -> Unit,
     onShare: () -> Unit,
 ) {
     val canMove = remember { card.hasFoil && nonFoilCount + foilCount > 0 }
-    val count = if (canMove) 4 else 3
-    val first = if (canMove) 1 else 0
-    ActionSheet(onDismiss) {
+    val count = if (canMove) 6 else 5
+    val after = if (canMove) 3 else 2
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val handOff: (() -> Unit) -> () -> Unit = { open ->
+        {
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss(); open() }
+        }
+    }
+    ActionSheet(onDismiss, sheetState) {
         ActionSheetHeader(card.name, "${card.setName} · #${card.collectorNumber} · ${card.rarity.label}") { m ->
             CardImage(card, m, foil = foil, elevation = 6.dp)
         }
+        ActionSheetRow(0, count, "Add to collection", null, R.drawable.ic_add, MaterialShapes.Cookie6Sided, handOff(onAddToCollection), trailing = { ActionChevron() })
+        ActionSheetRow(1, count, "Add to deck", null, R.drawable.ic_playing_cards, MaterialShapes.Cookie9Sided, handOff(onAddToDeck), trailing = { ActionChevron() })
         if (canMove) {
             ActionSheetRow(
-                0, count, "Move to foil",
+                2, count, "Move to foil",
                 "$nonFoilCount non-foil · $foilCount foil",
                 R.drawable.ic_auto_awesome, MaterialShapes.Sunny,
                 onClick = { if (nonFoilCount > 0) onMoveFinish(true) },
                 trailing = { FoilMover(foilCount, nonFoilCount, onMoveFinish) },
             )
         }
-        ActionSheetRow(first, count, "Add to deck", null, R.drawable.ic_playing_cards, MaterialShapes.Cookie9Sided, onAddToDeck, trailing = { ActionChevron() })
-        ActionSheetRow(first + 1, count, "Wishlist", null, R.drawable.ic_bookmark_heart, MaterialShapes.Clover4Leaf, onWishlist)
-        ActionSheetRow(first + 2, count, "Share", null, R.drawable.ic_share, MaterialShapes.Pill, onShare)
+        ActionSheetRow(after, count, "Printing", "Set, number and artwork", R.drawable.ic_info, MaterialShapes.Gem, handOff(onPrinting), trailing = { ActionChevron() })
+        ActionSheetRow(after + 1, count, "Wishlist", null, R.drawable.ic_bookmark_heart, MaterialShapes.Clover4Leaf, onWishlist)
+        ActionSheetRow(after + 2, count, "Share", null, R.drawable.ic_share, MaterialShapes.Pill, onShare)
     }
 }
 
@@ -426,58 +435,6 @@ private fun PriceRow(card: Card, finish: Finish, onOpenMarket: (() -> Unit)?) {
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CardActions(onAdd: () -> Unit, onToDeck: () -> Unit, onPrinting: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-            onClick = onAdd,
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = PaddingValues(horizontal = 24.dp),
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-        ) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("Add to collection", style = MaterialTheme.typography.titleMedium)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val tonal = ButtonDefaults.buttonColors(containerColor = c.secondaryContainer, contentColor = c.onSecondaryContainer)
-            val round = 28.dp
-            val inner = 8.dp
-            val pressed = ButtonShapesPressed
-            Button(
-                onClick = onToDeck,
-                shapes = ButtonShapes(
-                    RoundedCornerShape(topStart = round, bottomStart = round, topEnd = inner, bottomEnd = inner),
-                    pressed,
-                ),
-                colors = tonal,
-                modifier = Modifier.weight(1f).height(56.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_playing_cards), contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("To deck", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-            Button(
-                onClick = onPrinting,
-                shapes = ButtonShapes(
-                    RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = round, bottomEnd = round),
-                    pressed,
-                ),
-                colors = tonal,
-                modifier = Modifier.weight(1f).height(56.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_info), contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Printing", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-        }
-    }
-}
-
-private val ButtonShapesPressed = RoundedCornerShape(28.dp)
 
 private sealed interface ArtState {
     data object Looking : ArtState
