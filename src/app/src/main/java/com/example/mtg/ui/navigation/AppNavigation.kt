@@ -96,6 +96,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEvent
 import com.example.mtg.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -108,6 +109,7 @@ import com.example.mtg.data.CollectionStore
 import com.example.mtg.data.model.Card
 import com.example.mtg.data.model.Finish
 import com.example.mtg.scanner.ScannerScreen
+import com.example.mtg.scanner.foundCardKey
 import com.example.mtg.ui.card.CardDetailScreen
 import com.example.mtg.ui.collection.CollectionScreen
 import com.example.mtg.ui.collection.ContainerScreen
@@ -223,13 +225,11 @@ fun AppNavigation() {
                         menu = scanOptions,
                     )
                 }
-                val tapMenu = action.menu.isNotEmpty() && ScanSettings.tapOpensMenu
-                val holdMenu = action.menu.isNotEmpty() && !ScanSettings.tapOpensMenu && ScanSettings.holdOpensMenu
                 Box {
                     ContextFab(
                         currentTab, action,
-                        onClick = { if (tapMenu) menuOpen = true else backStack.add(action.route) },
-                        onLongClick = if (holdMenu) ({ menuOpen = true }) else null,
+                        onClick = { backStack.add(action.route) },
+                        onLongClick = if (action.menu.isNotEmpty()) ({ menuOpen = true }) else null,
                     )
                     if (action.menu.isNotEmpty()) {
                         FabMenu(
@@ -384,12 +384,12 @@ fun AppNavigation() {
                                 )
                             }
                         }
-                        entry<Route.Scanner> { route ->
+                        entry<Route.Scanner>(metadata = ScannerTransitions) { route ->
                             Page {
                                 ScannerScreen(
                                     bulk = route.bulk,
                                     deckId = route.deckId,
-                                    onCardFound = { id -> openCard(id, "scan-$id") },
+                                    onCardFound = { id -> openCard(id, foundCardKey(id)) },
                                     onDone = { backStack.removeAt(backStack.lastIndex) },
                                 )
                             }
@@ -447,6 +447,29 @@ private fun pageForward(): ContentTransform =
 private fun pageBack(): ContentTransform =
     slideInHorizontally(pageMotion()) { -it / 4 } togetherWith
         slideOutHorizontally(pageMotion()) { it }
+
+private const val SCANNER_SHRUNK_SCALE = 0.85f
+private const val SCANNER_BEHIND_SCALE = 0.95f
+
+private fun scannerOpen(): ContentTransform =
+    (slideInHorizontally(pageMotion()) { it } + scaleIn(pageMotion(), initialScale = SCANNER_SHRUNK_SCALE)) togetherWith
+        scaleOut(pageMotion(), targetScale = SCANNER_BEHIND_SCALE)
+
+private fun scannerClose(direction: Int): ContentTransform =
+    scaleIn(pageMotion(), initialScale = SCANNER_BEHIND_SCALE) togetherWith
+        (slideOutHorizontally(pageMotion()) { direction * it } + scaleOut(pageMotion(), targetScale = SCANNER_SHRUNK_SCALE))
+
+private val ScannerTransitions: Map<String, Any> =
+    NavDisplay.transitionSpec {
+        tabSwitch = false
+        scannerOpen()
+    } + NavDisplay.popTransitionSpec {
+        tabSwitch = false
+        scannerClose(1)
+    } + NavDisplay.predictivePopTransitionSpec { swipeEdge ->
+        tabSwitch = false
+        scannerClose(if (swipeEdge == NavigationEvent.EDGE_RIGHT) -1 else 1)
+    }
 
 private val CardPageTransitions: Map<String, Any> =
     NavDisplay.transitionSpec {

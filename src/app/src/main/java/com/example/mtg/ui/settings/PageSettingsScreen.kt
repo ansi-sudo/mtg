@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -57,7 +56,6 @@ internal class SwitchRow(
     val subtitle: String,
     val checked: Boolean,
     val onChange: (Boolean) -> Unit,
-    val enabled: Boolean = true,
 ) {
     constructor(title: String, subtitle: String, toggle: PageSettings.Toggle) : this(title, subtitle, toggle.value, toggle::set)
 }
@@ -98,11 +96,10 @@ internal fun SettingSwitch(row: SwitchRow, index: Int = 0, count: Int = 1) {
         color = c.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = on, enabled = row.enabled, role = Role.Switch, onValueChange = row.onChange),
+            .toggleable(value = on, role = Role.Switch, onValueChange = row.onChange),
     ) {
         Row(
             Modifier
-                .alpha(if (row.enabled) 1f else 0.38f)
                 .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

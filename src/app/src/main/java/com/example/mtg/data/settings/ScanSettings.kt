@@ -11,33 +11,50 @@ enum class ScanMode(val label: String, val description: String) {
     Bulk("Bulk scan", "Collects cards in a tray, then adds them all at once"),
 }
 
+enum class SwipeAction(val label: String) {
+    SwitchFinish("Switch foil / non-foil"),
+    AddOne("Add a copy"),
+    RemoveOne("Remove one copy"),
+    RemoveAll("Remove the card"),
+    Nothing("Do nothing"),
+}
+
 object ScanSettings {
     private const val PREFS = "scan_settings"
     private const val KEY_MODE = "default_mode"
-    private const val KEY_HOLD_MENU = "hold_opens_menu"
-    private const val KEY_TAP_MENU = "tap_opens_menu"
     private const val KEY_SOUND = "scan_sound"
     private const val KEY_VIBRATE = "scan_vibrate"
+    private const val KEY_SWIPE_RIGHT = "swipe_right"
+    private const val KEY_SWIPE_LEFT = "swipe_left"
+
+    private const val KEY_AUTO_ADD = "auto_add_seconds"
+    private const val DEFAULT_AUTO_ADD_SECONDS = 3f
+
+    val autoAddRange = 1f..7.5f
+    const val AUTO_ADD_STEP = 0.5f
 
     private var prefs: SharedPreferences? = null
 
+    var autoAddSeconds by mutableStateOf(DEFAULT_AUTO_ADD_SECONDS)
+        private set
+
     var defaultMode by mutableStateOf(ScanMode.Quick)
-        private set
-
-    var holdOpensMenu by mutableStateOf(true)
-        private set
-
-    var tapOpensMenu by mutableStateOf(false)
         private set
 
     fun init(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         defaultMode = p.getString(KEY_MODE, null)?.let { name -> ScanMode.entries.firstOrNull { it.name == name } } ?: ScanMode.Quick
-        holdOpensMenu = p.getBoolean(KEY_HOLD_MENU, true)
-        tapOpensMenu = p.getBoolean(KEY_TAP_MENU, false)
         sound = p.getBoolean(KEY_SOUND, true)
         vibrate = p.getBoolean(KEY_VIBRATE, true)
+        swipeRight = p.swipeAction(KEY_SWIPE_RIGHT, SwipeAction.SwitchFinish)
+        swipeLeft = p.swipeAction(KEY_SWIPE_LEFT, SwipeAction.RemoveOne)
+        autoAddSeconds = p.getFloat(KEY_AUTO_ADD, DEFAULT_AUTO_ADD_SECONDS).coerceIn(autoAddRange)
+    }
+
+    fun chooseAutoAddSeconds(seconds: Float) {
+        autoAddSeconds = seconds.coerceIn(autoAddRange)
+        prefs?.edit()?.putFloat(KEY_AUTO_ADD, autoAddSeconds)?.apply()
     }
 
     fun chooseDefaultMode(value: ScanMode) {
@@ -45,21 +62,32 @@ object ScanSettings {
         prefs?.edit()?.putString(KEY_MODE, value.name)?.apply()
     }
 
-    fun chooseHoldOpensMenu(on: Boolean) {
-        holdOpensMenu = on
-        prefs?.edit()?.putBoolean(KEY_HOLD_MENU, on)?.apply()
-    }
-
-    fun chooseTapOpensMenu(on: Boolean) {
-        tapOpensMenu = on
-        prefs?.edit()?.putBoolean(KEY_TAP_MENU, on)?.apply()
-    }
-
     var sound by mutableStateOf(true)
         private set
 
     var vibrate by mutableStateOf(true)
         private set
+
+    var swipeRight by mutableStateOf(SwipeAction.SwitchFinish)
+        private set
+
+    var swipeLeft by mutableStateOf(SwipeAction.RemoveOne)
+        private set
+
+    fun chooseSwipeRight(action: SwipeAction) {
+        swipeRight = action
+        prefs?.edit()?.putString(KEY_SWIPE_RIGHT, action.name)?.apply()
+    }
+
+    fun chooseSwipeLeft(action: SwipeAction) {
+        swipeLeft = action
+        prefs?.edit()?.putString(KEY_SWIPE_LEFT, action.name)?.apply()
+    }
+
+    private fun SharedPreferences.swipeAction(key: String, default: SwipeAction): SwipeAction {
+        val name = getString(key, null)
+        return SwipeAction.entries.firstOrNull { it.name == name } ?: default
+    }
 
     fun chooseSound(on: Boolean) {
         sound = on
